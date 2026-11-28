@@ -31,6 +31,8 @@ ID = __import__('re').compile(r'[A-Za-z0-9_-]{1,100}')
 STATUS = {}
 TASKS = {}
 INDEX = None
+DELETE_ACTIVE=False
+ACTIVE_TRANSFERS=set()
 MODEL_OK = False
 EXPORT_LOCK = asyncio.Lock()
 CONFIG_LOCK = asyncio.Lock()
@@ -47,7 +49,7 @@ def config():
 
 
 def paused():
-    return (DATA/'purge-request.json').exists() or read_json(DATA/'purge-status.json', {}).get('state') in ('pending', 'running')
+    return DELETE_ACTIVE or (DATA/'purge-request.json').exists() or read_json(DATA/'purge-status.json', {}).get('state') in ('pending', 'running')
 
 
 def can_record():
@@ -221,6 +223,7 @@ async def collect():
     """CSV contains only closed TS segments. Recover these sessions after a restart."""
     while True:
         try:
+            if paused():await asyncio.sleep(.5);continue
             now = time.time()
             for file in SPOOL.glob('*/*/segments.csv'):
                 session = read_json(file.parent/'session.json', {})
@@ -360,7 +363,9 @@ async def uploader(source):
                     INDEX.enqueue(source,remote['target'],cutoff);last_enqueue=time.monotonic()
                 row=INDEX.next_copy(source,remote['target'],targets['r2']['target'] if source=='drive' and 'r2' in targets else None)
                 if row:
-                    await transfer(source,row,remote,targets)
+                    ACTIVE_TRANSFERS.add(asyncio.current_task())
+                    try:await transfer(source,row,remote,targets)
+                    finally:ACTIVE_TRANSFERS.discard(asyncio.current_task())
                     (DATA/(source+'-status')).write_text(f'Đã xác nhận sao lưu video mới|{int(time.time())}')
         except asyncio.CancelledError:
             raise
@@ -464,7 +469,7 @@ async def catalog(request):
     source=request.query.get('source','');target=request.query.get('target','')
     files=INDEX.catalog(source,target)
     with INDEX.connect() as db:
-        expired=[r[0] for r in db.execute("SELECT path FROM copies WHERE source=? AND target=? AND state='expired'",(source,target))]
+        expired=[r[0] for r in db.execute("SELECT path FROM copies WHERE source=? AND target=? AND state IN ('expired','deleted')",(source,target))]
     return web.json_response({'target':target,'files':files,'objects':INDEX.objects(source,target),'expired':expired,'days':[],'complete':False})
 
 
@@ -555,6 +560,8 @@ if __name__=='__main__':
         DATA.mkdir(parents=True,exist_ok=True);render_go(config())
     else:
         app=web.Application(client_max_size=2*1024*1024)
+        import deletions,sys
+        deletions.setup(app,sys.modules[__name__])
         app.router.add_get('/api/stats',stats)
         app.router.add_post('/api/config/save',save_config)
         app.router.add_get('/api/{camera}/latest.jpg',snapshot)

@@ -19,9 +19,9 @@ class Element {
 const paths=['2026-11-28/01/Cuu/00.00.mp4','2026-11-28/09/Cuu/00.00.mp4','2026-11-28/15/Cuu/00.00.mp4'];
 function harness(read=async()=>[]){
   const els={},timers=new Map(),intervals=[],clock={now:1000};let nextTimer=0;
-  const el=id=>els[id]??=(new Element());el('day').value='2026-11-28';el('filter').value='Cuu';el('speed').value='1';el('recording-source').value='r2';
+  const el=id=>els[id]??=(new Element());el('day').value='2026-11-28';el('filter').value='Cuu';el('speed').value='1';el('recording-source').value='r2';el('timeline-scale').options=['86400','21600','3600','900','300','60'].map(value=>({value}));
   const context={el,player:el('player'),filter:el('filter'),day:el('day'),document:{hidden:false,createElement:()=>new Element()},currentView:'recordings',performance:{now:()=>clock.now},setIcon(){},cameraName:id=>id,resetReplayZoom(){},setInterval(fn,ms){intervals.push({fn,ms});},setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},read,allowed:()=>true,requestId:0,dayMs:86400000,URLSearchParams,console};
-  vm.createContext(context);vm.runInContext(block+`;globalThis.api={playClip,showClips,advance,resetReplay,stopReplay,clips,playlist,prefetchNext,applyRate,retryReplay,snap:()=>({activePath,playing,transition,player,slots,rows,replayGeneration}),setClock};`,context);
+  vm.createContext(context);vm.runInContext(block+`;globalThis.api={playClip,showClips,zoomTimeline,advance,resetReplay,stopReplay,clips,playlist,prefetchNext,applyRate,retryReplay,snap:()=>({activePath,playing,transition,player,slots,rows,replayGeneration}),setClock};`,context);
   const api=context.api;api.showClips(paths);
   function ready(video=api.snap().transition?.video,duration=10){video.duration=duration;video.readyState=1;video.emit('loadedmetadata');video.readyState=2;video.emit('loadeddata');return video;}
   function finish(){const video=api.snap().player;video.currentTime=video.duration;video.ended=true;video.emit('ended');return video;}
@@ -86,3 +86,6 @@ test('20x stepped playback advances once while the next file is loading',()=>{
 test('pausing cancels a retry without preventing retries after resume',()=>{
  const h=harness();h.api.playClip(paths[0]);let v=h.api.snap().transition.video;v.error={code:2};v.emit('error');h.api.stopReplay();assert.equal(h.timers.size,0);h.el('toggle-replay').onclick();v=h.api.snap().transition.video;v.error={code:2};v.emit('error');assert.equal(h.timers.size,1);
 });
+
+test('timeline zoom clamps to day boundaries and preserves the selected clip',()=>{const h=harness();h.api.playClip(paths[0]);h.ready();h.api.zoomTimeline(60,86390);assert.equal(Number(h.el('timeline').max),86399);assert.equal(Number(h.el('timeline').min),86340);assert.equal(h.api.snap().activePath,paths[0]);h.api.zoomTimeline(60,0);assert.equal(Number(h.el('timeline').min),0);assert.equal(Number(h.el('timeline').max),60);assert.equal(h.el('timeline-ticks').children.length,5);});
+test('selecting a far-away video recenters a zoomed timeline without changing its zoom',()=>{const h=harness();h.api.zoomTimeline(60,0);h.api.playClip(paths[1]);assert.equal(Number(h.el('timeline').max)-Number(h.el('timeline').min),60);assert.ok(Number(h.el('timeline').min)<16*3600);assert.ok(Number(h.el('timeline').max)>16*3600);});

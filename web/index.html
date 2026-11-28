@@ -174,6 +174,9 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 @media(prefers-color-scheme:dark){.bar,.notice,form label{color:#b6b6b6}}
 
 #replay-stage{position:relative;width:100%;aspect-ratio:16/9;max-height:58vh;transform-origin:center}#replay-stage video{position:absolute;inset:0;display:block;width:100%;height:100%;max-height:none;object-fit:contain;margin:0;border-radius:5px;pointer-events:none}#replay-stage video[hidden],#replay-frame[hidden]{display:none}
+.admin-tabs{display:flex;gap:5px;overflow-x:auto;padding:4px 0 12px;border-bottom:1px solid var(--line);margin-bottom:12px}.admin-tabs button{white-space:nowrap;background:transparent;color:var(--muted);padding:10px 14px;flex-shrink:0}.admin-tabs button[aria-selected=true]{background:var(--surface);color:var(--text);font-weight:600}.admin-tabs button[hidden]{display:none}#view-admin [role=tabpanel]>.panel{margin-top:0}#admin-camera-list button{display:flex;justify-content:space-between;align-items:center;gap:14px}#admin-camera-list small{color:var(--muted)}#camera-name-form{margin-bottom:8px}
+.timeline-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}.timeline-toolbar>span{font-size:.85rem;color:var(--muted)}.timeline-toolbar button{padding:5px 10px;background:transparent}#timeline-viewport{touch-action:none;cursor:grab;padding:10px 0 2px;user-select:none}#timeline-marks{height:18px;margin:0;min-height:18px;border-radius:5px}#timeline-ticks{display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);padding-top:8px;font-variant-numeric:tabular-nums}.fullscreen-close{display:none;position:absolute;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:5;background:#2229;color:#fff;font-size:24px}.fullscreen-surface{width:100%}.video-frame:fullscreen,.video-frame:-webkit-full-screen,.video-frame.screen-mode{background:#000;width:100vw;height:100dvh;max-height:none;border-radius:0;margin:0}.video-frame.screen-mode{position:fixed;inset:0;z-index:10000}.video-frame:fullscreen .fullscreen-close,.video-frame:-webkit-full-screen .fullscreen-close,.screen-mode .fullscreen-close{display:grid}.video-frame:fullscreen .fullscreen-surface,.video-frame:-webkit-full-screen .fullscreen-surface,.screen-mode .fullscreen-surface{height:100%;display:grid;place-items:center}.video-frame:fullscreen video,.video-frame:-webkit-full-screen video,.screen-mode video{width:100%;height:100%;max-height:none!important;object-fit:contain!important}.video-frame:fullscreen #replay-stage,.video-frame:-webkit-full-screen #replay-stage,.screen-mode #replay-stage{width:100%;height:100%;max-height:none;aspect-ratio:auto}@media(orientation:portrait){.rotate-landscape:fullscreen .fullscreen-surface,.rotate-landscape:-webkit-full-screen .fullscreen-surface,.rotate-landscape.screen-mode .fullscreen-surface{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}}
+.video-frame.expanded-video{background:#000;width:100vw;height:100dvh;max-height:none;border-radius:0;margin:0}.expanded-video .fullscreen-close{display:grid}.expanded-video .fullscreen-surface{height:100%;display:grid;place-items:center}.expanded-video video{width:100%;height:100%;max-height:none!important;object-fit:contain!important}.expanded-video #replay-stage{width:100%;height:100%;max-height:none;aspect-ratio:auto}@media(orientation:portrait){.expanded-video.rotate-landscape .fullscreen-surface{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -183,7 +186,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <div class="view-heading"><div><h1>Trực tiếp</h1><p id="connection" class="bar" role="status">Đang kết nối camera…</p></div><button id="refresh">Làm mới</button></div>
 <div class="live-layout"><div class="monitor"><section id="live" hidden>
 <div class="title"><h2 id="live-title">Xem trực tiếp</h2><button id="stop-live" type="button">Đóng luồng</button></div>
-<div class="video-frame" id="live-frame"><video id="live-video" muted autoplay playsinline></video></div>
+<div class="video-frame" id="live-frame"><button class="fullscreen-close icon-button" type="button" aria-label="Thoát toàn màn hình">×</button><div class="fullscreen-surface"><video id="live-video" muted autoplay playsinline></video></div></div>
 <div class="monitor-tools">
 <div class="tool-group"><button id="live-reconnect" type="button">Kết nối lại</button><button id="live-sound" type="button">Bật tiếng</button><button id="live-fullscreen" type="button">Toàn màn hình</button><select id="live-quality" aria-label="Chất lượng trực tiếp"><option value="low">Tiết kiệm</option><option value="hd">HD 1080p</option></select></div>
 <div class="tool-group"><button id="live-zoom-out" type="button">Thu nhỏ</button><button id="live-zoom-in" type="button">Phóng to</button><button id="live-zoom-reset" type="button">Đặt lại zoom</button></div>
@@ -198,22 +201,17 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <section class="panel" id="recordings"><h2 id="recordings-title">Xem lại</h2>
 <p id="recording-source-summary" class="notice">Nguồn: Máy chủ</p>
 <div class="filters recording-filters"><label><input aria-label="Chọn ngày" id="day" type="date"></label><label>Camera <select id="filter"><option value="">Tất cả</option></select></label></div>
-<div class="video-frame" id="replay-frame" hidden><div id="replay-stage"><video id="player" playsinline preload="auto" hidden></video><video id="player-next" playsinline preload="auto" hidden></video></div></div><div id="replay-download" hidden><a id="download-clip" download aria-label="Tải clip đang xem về máy" title="Tải clip đang xem về máy"><span aria-hidden="true">⤓</span></a></div>
-<div class="timeline-track" id="timeline-marks" aria-hidden="true"></div>
+<div class="video-frame" id="replay-frame" hidden><button class="fullscreen-close icon-button" type="button" aria-label="Thoát toàn màn hình">×</button><div class="fullscreen-surface"><div id="replay-stage"><video id="player" playsinline preload="auto" hidden></video><video id="player-next" playsinline preload="auto" hidden></video></div></div></div><div id="replay-download" hidden><a id="download-clip" download aria-label="Tải clip đang xem về máy" title="Tải clip đang xem về máy"><span aria-hidden="true">⤓</span></a></div>
+<div class="timeline-toolbar"><span>Thanh thời gian</span><div class="tool-group"><button type="button" id="timeline-minus" aria-label="Thu nhỏ thanh thời gian">−</button><select id="timeline-scale" aria-label="Khoảng thời gian hiển thị"><option value="86400">24 giờ</option><option value="21600">6 giờ</option><option value="3600">1 giờ</option><option value="900">15 phút</option><option value="300">5 phút</option><option value="60">1 phút</option></select><button type="button" id="timeline-plus" aria-label="Phóng to thanh thời gian">+</button></div></div><div id="timeline-viewport" aria-label="Kéo để di chuyển hoặc dùng hai ngón để phóng thanh thời gian"><div class="timeline-track" id="timeline-marks" aria-hidden="true"></div><div id="timeline-ticks" aria-hidden="true"></div></div>
 <input aria-label="Kéo tới thời gian trong ngày" class="timeline-input" id="timeline" type="range" min="0" max="86399" value="0" step="1" disabled>
-<div class="timeline-times"><span>00:00</span><output id="timeline-time">00:00:00</output><span>24:00</span></div>
+<div class="timeline-times"><span id="timeline-start">00:00</span><output id="timeline-time">00:00:00</output><span id="timeline-end">24:00</span></div>
 <div class="playback-controls"><button id="prev-clip" disabled>Đoạn trước</button><button id="toggle-replay" disabled>Phát</button><button id="next-clip" disabled>Đoạn sau</button>
 <label>Tốc độ <select id="speed"><option value="0.05">Chậm 20×</option><option value="0.1">Chậm 10×</option><option value="0.1666666667">Chậm 6×</option><option value="0.25">Chậm 4×</option><option value="0.5">Chậm 2×</option><option value="1" selected>1×</option><option value="2">Nhanh 2×</option><option value="4">Nhanh 4×</option><option value="6">Nhanh 6×</option><option value="10">Nhanh 10×</option><option value="20">Nhanh 20×</option></select></label>
-<button id="mute-replay" type="button">Tắt tiếng</button><button id="replay-zoom-out" type="button">Thu nhỏ</button><button id="replay-zoom-in" type="button">Phóng to</button><button id="replay-zoom-reset" type="button">Đặt lại zoom</button></div>
+<button id="replay-fullscreen" type="button">Toàn màn hình</button><button id="mute-replay" type="button">Tắt tiếng</button><button id="replay-zoom-out" type="button">Thu nhỏ</button><button id="replay-zoom-in" type="button">Phóng to</button><button id="replay-zoom-reset" type="button">Đặt lại zoom</button></div>
 <p id="results" role="status"></p><p id="playback-state" class="notice" role="status"></p><ul id="clips" class="clip-list"></ul>
-<details id="cleanup"><summary>Dọn bản ghi</summary><p class="notice">Chọn một camera để xóa toàn bộ clip hiện có, hoặc chọn theo ngày để dọn bản ghi cũ của mọi camera. Bản sao Google Drive giữ nguyên.</p>
-<div class="filters"><label>Phạm vi <select id="cleanup-camera"><option value="">Mọi camera theo ngày</option></select></label><label id="cleanup-date-label">Xóa trước ngày <input id="cleanup-day" type="date"></label><button id="cleanup-preview">Kiểm tra số đoạn</button></div>
-<div class="filters" id="cleanup-confirm" hidden><label>Nhập XOA <input id="cleanup-code" autocomplete="off"></label><button class="danger" id="cleanup-delete">Xóa vĩnh viễn</button></div>
-<p id="cleanup-status" role="status"></p></details>
 </section></div>
-<div id="view-admin" hidden><div class="view-heading"><h1>Quản trị</h1></div>
-<section class="panel" id="replay-source-panel"><h2>Nguồn xem lại</h2><div class="filters"><label>Nguồn xem lại <select id="recording-source"><option value="local">Máy chủ</option><option value="drive">Google Drive</option><option value="r2">Cloudflare R2</option></select></label></div><p class="notice">Lựa chọn được ghi nhớ trên trình duyệt này và áp dụng cho phần Xem lại.</p></section>
-<section class="panel" id="camera-settings" hidden><h2 id="settings-title">Cài đặt camera</h2>
+<div id="view-admin" hidden><div class="view-heading"><h1>Quản trị</h1></div><div class="admin-tabs" role="tablist" aria-label="Mục quản trị"><button type="button" role="tab" id="admin-tab-cameras" aria-controls="admin-panel-cameras" aria-selected="false" data-admin-tab="cameras">Camera</button><button type="button" role="tab" id="admin-tab-backup" aria-controls="admin-panel-backup" aria-selected="false" data-admin-tab="backup">Sao lưu</button><button type="button" role="tab" id="admin-tab-storage" aria-controls="admin-panel-storage" aria-selected="false" data-admin-tab="storage">Lưu trữ & xem lại</button><button type="button" role="tab" id="admin-tab-accounts" aria-controls="admin-panel-accounts" aria-selected="false" data-admin-tab="accounts">Tài khoản</button><button type="button" role="tab" id="admin-tab-general" aria-controls="admin-panel-general" aria-selected="false" data-admin-tab="general">Cài đặt chung</button></div><div id="admin-panel-cameras" role="tabpanel" aria-labelledby="admin-tab-cameras" hidden><section class="panel" id="camera-list-panel"><h2>Camera đang có</h2><p class="notice">Chọn camera để sửa tên, chế độ ghi, kết nối hoặc xóa.</p><ul id="admin-camera-list" class="clip-list"></ul></section><section class="panel" id="camera-settings" hidden><h2 id="settings-title">Cài đặt camera</h2>
+<form id="camera-name-form" hidden><label>Tên hiển thị camera <input name="name" maxlength="60" placeholder="Tên camera"></label><button type="submit">Lưu tên camera</button></form><p id="camera-name-result" role="status"></p>
 <form id="settings-form">
 <label data-camera-connection>MAC camera <input name="mac" placeholder="AA:BB:CC:DD:EE:FF · trống để tự học" maxlength="17"></label>
 <label data-camera-connection class="check"><input name="auto_ip" type="checkbox" checked> Tự dò IP theo MAC</label>
@@ -225,9 +223,9 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <label>Chất lượng bản ghi <select name="recordingQuality"><option value="hd">HD / độ nét gốc (luồng chính)</option></select></label>
 <button class="accent" type="submit">Lưu thay đổi</button>
 </form><p class="notice">Tiếng khóc cần camera có micro. Chế độ kết hợp kích hoạt khi có chuyển động hoặc mô hình nhận diện tiếng trẻ khóc. Chọn HD để ghi luồng chính ở độ nét gốc, gồm 1080p nếu camera hỗ trợ. Bản ghi giữ độ phân giải và được sao lưu nguyên file lên Drive/R2.</p>
-<div class="tool-group"><button id="settings-reconnect" type="button" hidden>Kết nối lại</button><button id="settings-delete" type="button" hidden>Xóa camera</button></div><p id="settings-result" role="status"></p></section>
-<section class="panel" id="add"><h2>Thêm camera Tapo</h2><p class="notice">Camera cần ở mạng 192.168.88.x và hỗ trợ RTSP. Dùng Camera Account được tạo trong cài đặt nâng cao của app Tapo.</p>
+<div class="tool-group"><button id="settings-reconnect" type="button" hidden>Kết nối lại</button><button id="settings-delete" type="button" hidden>Xóa camera</button></div><p id="settings-result" role="status"></p></section><section class="panel" id="add"><h2>Thêm camera Tapo</h2><p class="notice">Camera cần ở mạng 192.168.88.x và hỗ trợ RTSP. Dùng Camera Account được tạo trong cài đặt nâng cao của app Tapo.</p>
 <form id="camera-form">
+<label>Tên hiển thị <input name="name" maxlength="60" placeholder="Ví dụ: Phòng em bé"></label>
 <label>Mã camera <input name="id" placeholder="tapo_88_9" pattern="[A-Za-z0-9_\-]{1,48}" required maxlength="48"></label>
 <label>MAC camera <input name="mac" placeholder="Để trống để tự học MAC" maxlength="17"></label>
 <label class="check"><input name="auto_ip" type="checkbox" checked> Tự dò IP theo MAC</label>
@@ -235,24 +233,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <label>Tên Camera Account <input name="username" required maxlength="128" autocomplete="off"></label>
 <label>Mật khẩu Camera Account <input name="password" type="password" required maxlength="128" autocomplete="new-password"></label>
 <label>Điều kiện ghi <select name="mode"><option value="motion">Chuyển động</option><option value="crying">Tiếng khóc</option><option value="both">Chuyển động hoặc tiếng khóc</option></select></label><label>Chất lượng bản ghi <select name="recordingQuality"><option value="hd">HD / độ nét gốc (luồng chính)</option></select></label><button class="accent" type="submit">Thêm camera</button>
-</form><p id="camera-result" role="status"></p></section>
-<section class="panel" id="drive"><h2>Google Drive</h2><p id="backup" role="status">Đang kiểm tra…</p>
-<h3>Kết nối bằng OAuth riêng</h3>
-<p class="notice">Kết nối trực tiếp với Google bằng ứng dụng OAuth của bạn. Không cần cài phần mềm hay nhập mã kết nối trên máy tính.</p>
-<p class="notice">Trong Google Cloud, bật Drive API và tạo OAuth client loại Web application. Thêm URL chuyển hướng: <code id="callback-url"></code>. Nếu ứng dụng đang ở chế độ thử nghiệm, thêm tài khoản Google của bạn vào danh sách người dùng thử.</p>
-<form id="drive-form">
-<label>Thư mục trên Drive <input name="folder" value="CameraHome" required maxlength="200"></label>
-<label>OAuth Client ID <input name="client_id" required autocomplete="off" maxlength="300"></label>
-<label>OAuth Client Secret <input name="client_secret" type="password" required autocomplete="new-password" maxlength="300"></label>
-<button class="accent" type="submit">Kết nối Google Drive</button>
-</form><p id="drive-result" role="status"></p></section>
-<section class="panel" id="retention-panel" hidden>
-<div class="section-heading"><span class="eyebrow">LƯU TRỮ</span><h2>Thời gian giữ video</h2><p class="notice">Đặt riêng cho từng nơi. Thay đổi ở đây không đổi công tắc sao lưu.</p></div>
-<form id="retention-form">
-<div class="retention-target"><h3>Máy chủ</h3><p class="notice" id="local-retention-mode"></p><div class="duration-row"><label>Thời gian <input name="local_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="local_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Áp dụng khi bật lưu trên máy chủ. Tắt lưu máy chủ: xóa file sau khi R2 xác nhận; nếu tắt R2 thì chờ Google Drive xác nhận. Chưa sao lưu thành công sẽ giữ lại.</p></div>
-<div class="retention-target"><h3>Cloudflare R2</h3><p class="notice">Tính từ thời điểm ghi hình.</p><div class="duration-row"><label>Thời gian <input name="r2_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="r2_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Quá thời hạn sẽ tự dọn. Bản đang chờ sao lưu Drive vẫn được bảo vệ. Đặt 0 để không tự xóa.</p></div>
-<button type="submit" class="accent">Lưu thời gian</button></form><p id="retention-result" role="status"></p></section>
-<section class="panel" id="cloud-panel" hidden><h2>Bật/tắt sao lưu</h2><p id="engine-status" role="status"></p>
+</form><p id="camera-result" role="status"></p></section></div><div id="admin-panel-backup" role="tabpanel" aria-labelledby="admin-tab-backup" hidden><section class="panel" id="cloud-panel" hidden><h2>Bật/tắt sao lưu</h2><p id="engine-status" role="status"></p>
 <form id="backup-form">
 <label class="check"><input name="backup_enabled" type="checkbox"> Bật sao lưu tự động</label>
 <label class="check"><input name="local_enabled" type="checkbox"> Lưu trên máy chủ</label>
@@ -261,14 +242,16 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <button type="submit">Lưu bật/tắt sao lưu</button></form>
 <p id="backup-result" role="status"></p>
 <p class="notice">Công tắc tổng tạm dừng ghi sự kiện và tải lên, giữ lựa chọn từng nơi. Tắt lưu máy chủ: vẫn cần file tạm khi bật Drive/R2; xóa file tạm ngay sau khi R2 xác nhận tải lên. Drive tiếp tục sao lưu từ R2. Nếu chỉ bật Drive, chờ Drive xác nhận mới dọn. Bộ đệm ngắn tự dọn; chỉ sự kiện được giữ thành video.</p>
-<h2>Kết nối kho sao lưu</h2>
-<h3>Google Drive</h3><form id="cloud-policy-form">
-<input name="local_days" type="hidden" value="0">
-
-<label>Số ngày giữ video trên Drive <input name="drive_days" type="number" min="0" max="3650" value="0" required></label>
-<button type="submit">Lưu thời gian lưu trữ</button></form>
-<p class="notice">Thời gian giữ video trên máy chủ và R2 được đặt ở mục riêng bên trên. Drive: 0 = không tự xóa.</p>
-<h3>Cloudflare R2</h3><form id="r2-form">
+</section><section class="panel" id="drive"><h2>Google Drive</h2><p id="backup" role="status">Đang kiểm tra…</p>
+<h3>Kết nối bằng OAuth riêng</h3>
+<p class="notice">Kết nối trực tiếp với Google bằng ứng dụng OAuth của bạn. Không cần cài phần mềm hay nhập mã kết nối trên máy tính.</p>
+<p class="notice">Trong Google Cloud, bật Drive API và tạo OAuth client loại Web application. Thêm URL chuyển hướng: <code id="callback-url"></code>. Nếu ứng dụng đang ở chế độ thử nghiệm, thêm tài khoản Google của bạn vào danh sách người dùng thử.</p>
+<form id="drive-form">
+<label>Thư mục trên Drive <input name="folder" value="CameraHome" required maxlength="200"></label>
+<label>OAuth Client ID <input name="client_id" required autocomplete="off" maxlength="300"></label>
+<label>OAuth Client Secret <input name="client_secret" type="password" required autocomplete="new-password" maxlength="300"></label>
+<button class="accent" type="submit">Kết nối Google Drive</button>
+</form><p id="drive-result" role="status"></p></section><section class="panel" id="r2-panel" hidden><h2>Kết nối Cloudflare R2</h2><form id="r2-form">
 <label>Account ID <input name="account_id" maxlength="32" required autocomplete="off"></label>
 <label>Bucket <input name="bucket" maxlength="63" required></label>
 <label>Thư mục riêng <input name="prefix" value="camerahome" required maxlength="100"></label>
@@ -278,15 +261,25 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 
 <button type="submit" class="accent">Kiểm tra và lưu R2</button></form>
 <p class="notice">Cần bucket đã tạo và khóa có quyền đọc, ghi, xóa đối tượng trong bucket. Video quá hạn sẽ bị xóa vĩnh viễn, tính từ lúc ghi hình. Chỉ dọn thư mục bản ghi của ứng dụng; Hàng đợi nhận video ngay khi hoàn tất đoạn; tác vụ tải lỗi sẽ tự thử lại. Khóa được lưu riêng trên máy chủ.</p>
-<p id="local-retention-status" role="status"></p><p id="cloud-result" role="status"></p><p id="r2-status" role="status"></p></section>
-<section class="panel" id="site-panel" hidden><h2>Tên website</h2>
-<form id="site-form"><label>Tên hiển thị <input name="name" maxlength="60" required placeholder="CameraHome"></label><button type="submit" class="accent">Lưu tên</button></form><p id="site-result" role="status"></p></section>
-<section class="panel" id="purge-panel" hidden><h2>Xóa toàn bộ bản ghi</h2>
+<p id="r2-result" role="status"></p><p id="r2-status" role="status"></p></section></div><div id="admin-panel-storage" role="tabpanel" aria-labelledby="admin-tab-storage" hidden><section class="panel" id="retention-panel" hidden>
+<div class="section-heading"><span class="eyebrow">LƯU TRỮ</span><h2>Thời gian giữ video</h2><p class="notice">Đặt riêng cho từng nơi. Thay đổi ở đây không đổi công tắc sao lưu.</p></div>
+<form id="retention-form">
+<div class="retention-target"><h3>Máy chủ</h3><p class="notice" id="local-retention-mode"></p><div class="duration-row"><label>Thời gian <input name="local_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="local_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Áp dụng khi bật lưu trên máy chủ. Tắt lưu máy chủ: xóa file sau khi R2 xác nhận; nếu tắt R2 thì chờ Google Drive xác nhận. Chưa sao lưu thành công sẽ giữ lại.</p></div>
+<div class="retention-target"><h3>Cloudflare R2</h3><p class="notice">Tính từ thời điểm ghi hình.</p><div class="duration-row"><label>Thời gian <input name="r2_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="r2_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Quá thời hạn sẽ tự dọn. Bản đang chờ sao lưu Drive vẫn được bảo vệ. Đặt 0 để không tự xóa.</p></div>
+<button type="submit" class="accent">Lưu thời gian</button></form><p id="retention-result" role="status"></p><p id="local-retention-status" role="status"></p></section><section class="panel" id="drive-retention-panel" hidden><h2>Thời gian giữ trên Google Drive</h2><form id="cloud-policy-form">
+<input name="local_days" type="hidden" value="0">
+
+<label>Số ngày giữ video trên Drive <input name="drive_days" type="number" min="0" max="3650" value="0" required></label>
+<button type="submit">Lưu thời gian lưu trữ</button></form>
+<p class="notice">Thời gian giữ video trên máy chủ và R2 được đặt ở mục riêng bên trên. Drive: 0 = không tự xóa.</p>
+<p id="cloud-result" role="status"></p></section><section class="panel" id="replay-source-panel"><h2>Nguồn xem lại</h2><div class="filters"><label>Nguồn xem lại <select id="recording-source"><option value="local">Máy chủ</option><option value="drive">Google Drive</option><option value="r2">Cloudflare R2</option></select></label></div><p class="notice">Lựa chọn được ghi nhớ trên trình duyệt này và áp dụng cho phần Xem lại.</p></section><section class="panel" id="delete-recordings-panel" hidden><h2>Xóa video theo ngày</h2><p class="notice">Áp dụng cho mọi camera theo ngày giờ Việt Nam. Chỉ xóa ở các nguồn được chọn. Xóa vĩnh viễn; video mới sau thời điểm kiểm tra được giữ lại. Xóa bản gốc máy chủ cũng hủy các lượt tải lên chưa hoàn tất của video đó.</p>
+<form id="delete-range-form"><label>Phạm vi <select id="delete-mode"><option value="day">Một ngày</option><option value="range">Khoảng ngày</option></select></label><label>Ngày bắt đầu <input type="date" id="delete-from" required></label><label id="delete-to-label" hidden>Đến hết ngày <input type="date" id="delete-to" required></label><fieldset><legend>Nguồn cần xóa</legend><label class="check"><input type="checkbox" name="source" value="local"> Máy chủ</label><label class="check"><input type="checkbox" name="source" value="r2"> Cloudflare R2</label><label class="check"><input type="checkbox" name="source" value="drive"> Google Drive</label></fieldset><button type="submit">Kiểm tra số video</button></form>
+<p id="delete-range-preview" role="status"></p><form id="delete-range-confirm" hidden><label>Nhập XOA để xác nhận <input name="confirm" required pattern="XOA" autocomplete="off"></label><button class="danger" type="submit">Xóa video đã chọn</button></form><p id="delete-range-status" role="status"></p></section>
+<section class="panel" id="purge-panel" hidden><h2>Xóa toàn bộ video trên máy chủ</h2>
 <p class="notice">Xóa vĩnh viễn video của mọi camera trên máy chủ, kể cả hôm nay, video gốc, video đã nén và video xuất. Giữ bản sao Google Drive và R2. Camera sẽ tự ghi tiếp sau khi dọn xong.</p>
 <button type="button" id="purge-open" class="danger">Xóa tất cả bản ghi</button>
 <form id="purge-form" hidden><label>Nhập XOA TAT CA để xác nhận <input name="confirm" required autocomplete="off" pattern="XOA TAT CA"></label><button type="submit" id="purge-submit" class="danger">Xóa vĩnh viễn tất cả video</button></form>
-<p id="purge-result" role="status"></p></section>
-<section class="panel" id="accounts-panel" hidden><h2>Tài khoản và quyền</h2>
+<p id="purge-result" role="status"></p></section></div><div id="admin-panel-accounts" role="tabpanel" aria-labelledby="admin-tab-accounts" hidden><section class="panel" id="accounts-panel" hidden><h2>Tài khoản và quyền</h2>
 <p class="notice">Chọn tài khoản để đổi mật khẩu, khóa hoặc sửa quyền. Tài khoản admin có toàn quyền và có thể đổi mật khẩu.</p>
 <ul id="account-list" class="clip-list"></ul>
 <form id="account-form">
@@ -296,8 +289,8 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <fieldset><legend>Cho phép</legend><label class="check"><input name="live" type="checkbox" checked> Xem trực tiếp</label><label class="check"><input name="recordings" type="checkbox" checked> Xem bản ghi</label><label class="check"><input name="ptz" type="checkbox"> Xoay camera</label><label class="check"><input name="settings" type="checkbox"> Đổi chế độ ghi</label></fieldset>
 <fieldset><legend>Camera được cấp quyền</legend><div id="account-cameras"></div></fieldset>
 <div class="tool-group"><button type="submit" id="account-save">Lưu tài khoản</button><button type="button" id="account-new">Tài khoản mới</button></div>
-</form><p id="account-status" role="status"></p></section>
-</div></main><script>
+</form><p id="account-status" role="status"></p></section></div><div id="admin-panel-general" role="tabpanel" aria-labelledby="admin-tab-general" hidden><section class="panel" id="site-panel" hidden><h2>Tên website</h2>
+<form id="site-form"><label>Tên hiển thị <input name="name" maxlength="60" required placeholder="CameraHome"></label><button type="submit" class="accent">Lưu tên</button></form><p id="site-result" role="status"></p></section></div></div></main><script>
 const el = id => document.getElementById(id);
 const iconPaths={
  '↻':'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-2L20 8M4 16l2.3 3A7 7 0 0 0 17.9 17"/>',
@@ -338,10 +331,10 @@ for(const link of document.querySelectorAll('nav [data-view]'))link.prepend(make
 document.querySelector('.brand-icon').replaceChildren(makeIcon('camera'));el('download-clip').replaceChildren(makeIcon('download'));
 const buttonIcons={
   refresh:['↻','Làm mới'], logout:['⇥','Đăng xuất'], 'live-reconnect':['↻','Kết nối lại'], 'settings-reconnect':['↻','Kết nối lại'], 'settings-delete':['⌫','Xóa camera'], 'stop-live':['×','Đóng luồng'], 'live-sound':['◖×','Bật tiếng live'],
-  'live-fullscreen':['⛶','Toàn màn hình'],
+  'live-fullscreen':['⛶','Toàn màn hình'], 'replay-fullscreen':['⛶','Toàn màn hình xem lại'],
   'prev-clip':['⏮','Đoạn trước'], 'toggle-replay':['▶','Phát'], 'next-clip':['⏭','Đoạn sau'],
-  'mute-replay':['◖))','Tắt tiếng bản ghi'], 'cleanup-preview':['⌕','Kiểm tra số đoạn'],
-  'cleanup-delete':['⌫','Xóa vĩnh viễn'], 'ptz-left':['←','Xoay trái'], 'ptz-up':['↑','Xoay lên'],
+  'mute-replay':['◖))','Tắt tiếng bản ghi'], 
+   'ptz-left':['←','Xoay trái'], 'ptz-up':['↑','Xoay lên'],
   'ptz-down':['↓','Xoay xuống'], 'ptz-right':['→','Xoay phải'],
   'account-save':['✓','Lưu tài khoản'], 'account-new':['+','Tài khoản mới'],
 };
@@ -359,8 +352,7 @@ let player = el('player');
 const dayMs = 86400000, vietnamOffset = 7 * 3600000;
 const today = new Date(Date.now() + vietnamOffset).toISOString().slice(0,10);
 day.value = today;
-el('cleanup-day').value = today;
-el('cleanup-day').max = today;
+
 let requestId = 0;
 let session = {admin:false,access:{}};
 const allowed = permission => session.admin || Boolean(session.access[permission]);
@@ -368,24 +360,37 @@ let knownCameras = [];
 let autoLive = true;
 let currentView = 'live';
 let liveCamera = '';
-const viewForHash = () => ({'#recordings':'recordings','#add':'admin','#drive':'admin','#camera-settings':'admin'})[location.hash] || 'live';
-const cameraName = id => ({bep:'Bếp',khach:'Phòng khách',ngu:'Phòng ngủ'})[id] || id;
+const viewForHash = () => location.hash.startsWith('#admin-')?'admin':({'#recordings':'recordings','#add':'admin','#drive':'admin','#camera-settings':'admin'})[location.hash] || 'live';
+const cameraName = id => knownCameras.find(camera=>camera.id===id)?.name || ({bep:'Bếp',khach:'Phòng khách',ngu:'Phòng ngủ'})[id] || id;
+const adminTabs=['cameras','backup','storage','accounts','general'];
+let adminTab=localStorage.getItem('admin-tab')||'cameras';
+function selectAdminTab(tab,remember=true){
+  const permitted=key=>session.admin||key==='cameras'||(key==='storage'&&allowed('recordings'));
+  adminTab=adminTabs.includes(tab)&&permitted(tab)?tab:'cameras';
+  for(const key of adminTabs){const button=el('admin-tab-'+key);button.hidden=!permitted(key);button.setAttribute('aria-selected',String(key===adminTab));button.tabIndex=key===adminTab?0:-1;el('admin-panel-'+key).hidden=key!==adminTab;}
+  if(remember){localStorage.setItem('admin-tab',adminTab);if(currentView==='admin')history.replaceState(null,'','#admin-'+adminTab);}
+}
+for(const key of adminTabs){const button=el('admin-tab-'+key);button.onclick=()=>selectAdminTab(key);button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const visible=adminTabs.filter(id=>!el('admin-tab-'+id).hidden),index=visible.indexOf(adminTab);const target=event.key==='Home'?visible[0]:event.key==='End'?visible.at(-1):visible[(index+(event.key==='ArrowRight'?1:-1)+visible.length)%visible.length];selectAdminTab(target);el('admin-tab-'+target).focus();};}
+function renderAdminCameras(){el('admin-camera-list').replaceChildren(...knownCameras.map(camera=>{const item=document.createElement('li'),button=document.createElement('button'),label=document.createElement('span'),status=document.createElement('small');button.type='button';label.textContent=cameraName(camera.id);status.textContent=camera.fps>0?'Đang hoạt động':'Mất tín hiệu';button.append(label,status);button.onclick=()=>openSettings(camera.id);item.append(button);return item;}));}
 const nav = [...document.querySelectorAll('nav [data-view]')];
 function setView(view, remember=true) {
   if (currentView === 'live' && view !== 'live') stopStream();
   if (currentView === 'recordings' && view !== 'recordings') stopReplay();
+  if(currentView!==view&&expandedFrame)leaveFullscreen();
   currentView=view;
+  if(view==='admin')selectAdminTab(adminTab,false);
   for (const name of ['live','recordings','admin']) el('view-'+name).hidden=name!==view;
   for (const link of nav) {
     if (link.dataset.view===view) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
-  if (remember) history.replaceState(null,'',({live:'#live',recordings:'#recordings',admin:'#add'})[view]);
+  if (remember) history.replaceState(null,'',({live:'#live',recordings:'#recordings',admin:'#admin-'+adminTab})[view]);
 }
 function selectNav() {
   const requested=viewForHash();
   const view=requested==='recordings'&&!allowed('recordings') || requested==='admin'&&!allowed('settings') ? 'live' : requested;
   setView(view,false);
+  if(view==='admin')selectAdminTab(location.hash==='#drive'?'backup':location.hash==='#camera-settings'?'cameras':location.hash.startsWith('#admin-')?location.hash.slice(7):adminTab,false);
   if (location.hash==='#drive') el('drive').scrollIntoView({block:'start'});
   else window.scrollTo(0,0);
   if (view==='live') {
@@ -402,13 +407,7 @@ async function read(path, type = 'json') {
 async function cameras() {
   try {
     const list = await read('/api/cameras');
-    knownCameras=list; if(session.admin) {
-      renderAccountCameras();
-      const dropdown=el('cleanup-camera'), choice=dropdown.value;
-      dropdown.replaceChildren(new Option('Mọi camera theo ngày',''),...list.map(item=>new Option(cameraName(item.id),item.id)));
-      dropdown.value=list.some(item=>item.id===choice)?choice:'';
-      if (dropdown.value!==choice) dropdown.onchange();
-    }
+    knownCameras=list;if(liveCamera)el('live-title').textContent=cameraName(liveCamera);renderAdminCameras();if(session.admin)renderAccountCameras();
     const selected = filter.value;
     filter.replaceChildren(new Option('Tất cả',''), ...list.map(item => new Option(cameraName(item.id),item.id)));
     filter.value = list.some(item => item.id === selected) ? selected : '';
@@ -440,6 +439,7 @@ async function cameras() {
 }
 const timeline = el('timeline'), speed = el('speed');
 let rows = [], activePath = '', playing = false, stepped = false, cursor = 0;
+let timelineStart=0,timelineSpan=86400,followTimeline=true;
 let dragging = false, lastTick = 0, replayGeneration = 0, transition = null, replayMuted = false;
 let lastProgress = 0, progressTime = 0, retryTimer;
 const replayVideos = [player, el('player-next')], slots = new Map();
@@ -458,7 +458,8 @@ function playlist() {
 }
 function setClock(at) {
   const second = Math.max(0,Math.min(86399,at));
-  if (!dragging) timeline.value = second;
+  if(!dragging&&followTimeline&&(second<timelineStart||second>timelineStart+timelineSpan)){timelineStart=Math.max(0,Math.min(86400-timelineSpan,second-timelineSpan/2));renderTimeline();}
+  if (!dragging && second>=timelineStart && second<=timelineStart+timelineSpan) timeline.value = second;
   if (!dragging) el('timeline-time').textContent = fmt(second);
 }
 function updateButtons() {
@@ -471,6 +472,7 @@ function updateButtons() {
 }
 function stopReplay() {playing = false; clearTimeout(retryTimer);retryTimer=null; replayVideos.forEach(video=>video.pause()); updateButtons();}
 function resetReplay() {
+  followTimeline=true;
   ++replayGeneration; transition=null; clearTimeout(retryTimer);retryTimer=null;
   resetReplayZoom();
   el('replay-download').hidden=true;
@@ -520,7 +522,7 @@ function commitTransition(video,slot) {
 function playClip(path,offset=0,autoplay=true,retries=0) {
   const row=rows.find(item=>item.path===path);if(!row)return;
   ++replayGeneration;clearTimeout(retryTimer);retryTimer=null;playing=autoplay;stepped=false;player.pause();
-  activePath=path;
+  activePath=path;followTimeline=true;
   const video=replayVideos.find(item=>item!==player),cached=slots.get(video);
   const slot=cached?.path===path && cached.url===mediaUrl(path) && !cached.failed && !retries ? cached : loadSlot(video,path,offset,retries);
   slot.offset=Math.max(0,offset);slot.retries=retries;slot.started=performance.now();
@@ -595,6 +597,35 @@ timeline.onchange=()=>{
   const row=seq.find(item=>item.second<=at&&at<item.second+item.duration)||seq.find(item=>item.second>=at)||seq.at(-1);
   if(row)playClip(row.path,at>=row.second&&at<row.second+row.duration?at-row.second:0,true);
 };
+function renderTimeline(){
+ const end=Math.min(86400,timelineStart+timelineSpan);timeline.min=Math.floor(timelineStart);timeline.max=Math.min(86399,Math.ceil(end));
+ el('timeline-start').textContent=fmt(timelineStart);el('timeline-end').textContent=end===86400?'24:00:00':fmt(end);
+ el('timeline-marks').replaceChildren(...rows.filter(row=>row.second+row.duration>timelineStart&&row.second<end).map(row=>{const mark=document.createElement('i'),left=Math.max(timelineStart,row.second),right=Math.min(end,row.second+row.duration);mark.style.left=((left-timelineStart)/timelineSpan*100)+'%';mark.style.width=((right-left)/timelineSpan*100)+'%';return mark;}));
+ el('timeline-ticks').replaceChildren(...Array.from({length:5},(_,index)=>{const tick=document.createElement('span');tick.textContent=fmt(timelineStart+timelineSpan*index/4).slice(timelineSpan<=3600?0:0,timelineSpan<=3600?8:5);return tick;}));
+ el('timeline-plus').disabled=timelineSpan<=60;el('timeline-minus').disabled=timelineSpan>=86400;
+}
+function zoomTimeline(span,anchor=Number(timeline.value),ratio=.5){
+ span=Math.max(60,Math.min(86400,span));timelineStart=Math.max(0,Math.min(86400-span,anchor-span*ratio));timelineSpan=span;followTimeline=false;renderTimeline();
+ const option=[...el('timeline-scale').options].find(option=>Math.abs(Number(option.value)-span)<1);el('timeline-scale').value=option?option.value:'';
+}
+el('timeline-scale').onchange=()=>zoomTimeline(Number(el('timeline-scale').value));
+el('timeline-plus').onclick=()=>zoomTimeline(timelineSpan/2);
+el('timeline-minus').onclick=()=>zoomTimeline(timelineSpan*2);
+const timelinePointers=new Map();let timelineGesture=null;
+function timelineMetrics(){const points=[...timelinePointers.values()],center=points.reduce((sum,p)=>sum+p.x,0)/points.length;return {center,distance:points.length>1?Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y):0};}
+const timelineViewport=el('timeline-viewport');
+timelineViewport.addEventListener('pointerdown',event=>{if(event.button!==0)return;timelinePointers.set(event.pointerId,{x:event.clientX,y:event.clientY});timelineViewport.setPointerCapture(event.pointerId);timelineGesture={...timelineMetrics(),start:timelineStart,span:timelineSpan,moved:false};followTimeline=false;dragging=true;});
+timelineViewport.addEventListener('pointermove',event=>{
+ if(!timelinePointers.has(event.pointerId)||!timelineGesture)return;timelinePointers.set(event.pointerId,{x:event.clientX,y:event.clientY});const metric=timelineMetrics(),box=timelineViewport.getBoundingClientRect();
+ if(Math.abs(metric.center-timelineGesture.center)>5||timelinePointers.size>1)timelineGesture.moved=true;
+ if(timelinePointers.size>1&&timelineGesture.distance>0){const ratio=Math.max(0,Math.min(1,(metric.center-box.left)/box.width));zoomTimeline(timelineGesture.span*timelineGesture.distance/Math.max(1,metric.distance),timelineGesture.start+(timelineGesture.center-box.left)/box.width*timelineGesture.span,ratio);}
+ else{timelineStart=Math.max(0,Math.min(86400-timelineSpan,timelineGesture.start-(metric.center-timelineGesture.center)/box.width*timelineSpan));renderTimeline();}
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])timelineViewport.addEventListener(type,event=>{
+ if(!timelinePointers.has(event.pointerId))return;const gesture=timelineGesture;timelinePointers.delete(event.pointerId);
+ if(!timelinePointers.size){timelineGesture=null;dragging=false;if(type==='pointerup'&&gesture&&!gesture.moved){const box=timelineViewport.getBoundingClientRect();timeline.value=Math.round(timelineStart+Math.max(0,Math.min(1,(event.clientX-box.left)/box.width))*timelineSpan);timeline.onchange();}}
+ else timelineGesture={...timelineMetrics(),start:timelineStart,span:timelineSpan,moved:true};
+});
 function showClips(list) {
   const start = dayStart(day.value);
   const previous = new Map(rows.map(row => [row.path,row.duration]));
@@ -604,15 +635,7 @@ function showClips(list) {
     .filter(row => row.second>=0 && row.second<86400).sort((a,b)=>a.second-b.second||a.path.localeCompare(b.path));
   timeline.disabled = !rows.length;
   el('results').textContent = rows.length ? rows.length + ' đoạn · thanh xanh là thời gian có video' : 'Chưa có bản ghi trong ngày này.';
-  const marks = [];
-  for (const row of rows) {
-    const last = marks.at(-1), end = Math.min(86400,row.second + row.duration);
-    if (last && row.second <= last.end) last.end=Math.max(last.end,end);
-    else marks.push({start:row.second,end});
-  }
-  el('timeline-marks').replaceChildren(...marks.map(mark => {
-    const tick=document.createElement('i');tick.style.left=(mark.start/864)+'%';tick.style.width=((mark.end-mark.start)/864)+'%';return tick;
-  }));
+  renderTimeline();
   el('clips').replaceChildren(...rows.slice().reverse().map(row => {
     const item=document.createElement('li'), button=document.createElement('button');
     button.textContent=fmt(row.second)+' · '+cameraName(row.camera);button.dataset.path=row.path;
@@ -677,42 +700,9 @@ async function openCamera(id,replay) {
     if(replay && selection===replayGeneration && !activePath && currentView==='recordings' && nextId===requestId && rows.length) playClip(rows.at(-1).path);
   } catch {if(current===requestId) el('results').textContent='Không tải được danh sách bản ghi.';}
 }
-let cleanupSelection=null;
-function resetCleanup(){
-  cleanupSelection=null;el('cleanup-code').value='';el('cleanup-confirm').hidden=true;
-}
-el('cleanup-day').onchange=()=>{resetCleanup();el('cleanup-status').textContent='';};
-el('cleanup-camera').onchange=()=>{
-  resetCleanup();el('cleanup-status').textContent='';
-  el('cleanup-date-label').hidden=Boolean(el('cleanup-camera').value);
-};
-el('cleanup-preview').onclick=async()=>{
-  resetCleanup();
-  const before=el('cleanup-day').value,camera=el('cleanup-camera').value;
-  const scope=camera?{camera}:{before};
-  try {
-    const result=await read('/api/clips/cleanup?'+new URLSearchParams(scope));
-    if(el('cleanup-camera').value!==camera || (!camera && el('cleanup-day').value!==before)) return;
-    el('cleanup-status').textContent=(camera?cameraName(camera):'Trước '+before)+' · '+result.count+' clip. '+(result.count?'Nhập XOA để xóa vĩnh viễn.':'');
-    if(result.count) {cleanupSelection={...scope,count:result.count};el('cleanup-confirm').hidden=false;}
-  } catch {el('cleanup-status').textContent='Không kiểm tra được số bản ghi.';}
-};
-el('cleanup-delete').onclick=async()=>{
-  if(!cleanupSelection || el('cleanup-code').value!=='XOA') {el('cleanup-status').textContent='Nhập XOA để xác nhận.';return;}
-  const payload={...cleanupSelection,confirm:'XOA'};
-  el('cleanup-delete').disabled=true;
-  try {
-    const response=await fetch('/api/clips/cleanup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    if(!response.ok) throw new Error(await response.text());
-    const result=await response.json();
-    el('cleanup-status').textContent='Đã xóa '+result.removed+' đoạn.'+(result.failed?' Không xóa được '+result.failed+' đoạn.':'');
-    resetCleanup();await clips();
-  } catch(error) {el('cleanup-status').textContent=error.message;resetCleanup();}
-  finally {el('cleanup-delete').disabled=false;}
-};
 let managing = '';
 async function openSettings(id) {
-  setView('admin');
+  setView('admin');selectAdminTab('cameras');
   managing = id;
   el('camera-settings').hidden = false;
   el('settings-title').textContent = 'Cài đặt · ' + cameraName(id);
@@ -723,10 +713,12 @@ async function openSettings(id) {
   form.querySelectorAll('[data-camera-connection]').forEach(field=>field.hidden=!session.admin);
   el('settings-reconnect').hidden=!allowed('live');
   el('settings-delete').hidden=true;
+  el('camera-name-form').hidden=!session.admin;el('camera-name-form').elements.name.value=cameraName(id);el('camera-name-form').querySelector('button').disabled=true;el('camera-name-result').textContent='';
   el('settings-result').textContent = 'Đang tải cấu hình…';
   try {
     const settings = await read('/api/cameras/' + encodeURIComponent(id) + '/settings');
     if (id !== managing) return;
+    el('camera-name-form').elements.name.value=settings.name||cameraName(id);el('camera-name-form').querySelector('button').disabled=false;
     form.elements.ip.value=settings.ip||'';
     form.elements.mac.value=settings.identity?.mac||'';
     form.elements.auto_ip.checked=settings.identity?.auto_ip!==false;
@@ -741,6 +733,11 @@ async function openSettings(id) {
     if (id === managing) el('settings-result').textContent = 'Không đọc được cấu hình camera.';
   }
 }
+el('camera-name-form').onsubmit=async event=>{
+ event.preventDefault();const form=event.currentTarget,id=managing,button=form.querySelector('button');button.disabled=true;
+ try{const response=await fetch('/api/cameras/'+encodeURIComponent(id)+'/name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:form.elements.name.value})});if(!response.ok)throw new Error(await response.text());const saved=await response.json();const camera=knownCameras.find(camera=>camera.id===id);if(camera)camera.name=saved.name;if(managing===id){el('settings-title').textContent='Cài đặt · '+saved.name;el('camera-name-result').textContent='Đã lưu tên camera.';}await cameras();if(liveCamera===id)el('live-title').textContent=saved.name;if(filter.value===id)el('recordings-title').textContent='Bản ghi · '+saved.name;showClips(rows.map(row=>row.path));}
+ catch(error){if(managing===id)el('camera-name-result').textContent=error.message;}finally{if(managing===id)button.disabled=false;}
+};
 el('settings-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget, id = managing, button = form.querySelector('button');
@@ -898,12 +895,25 @@ function zoomControls(prefix, frame, video) {
 }
 const resetLiveZoom=zoomControls('live',el('live-frame'),liveVideo);
 const resetReplayZoom=zoomControls('replay',el('replay-frame'),el('replay-stage'));
-el('live-fullscreen').onclick=()=>{
-  const frame=el('live-frame');
-  if (document.fullscreenElement) {document.exitFullscreen?.();return;}
-  if (frame.requestFullscreen) frame.requestFullscreen().catch(()=>{});
-  else liveVideo.webkitEnterFullscreen?.();
-};
+let expandedFrame=null,savedPageOverflow='';
+function leaveFullscreen(){
+ if(expandedFrame){expandedFrame.classList.remove('screen-mode','rotate-landscape','expanded-video');expandedFrame=null;document.body.style.overflow=savedPageOverflow;}
+ try{screen.orientation?.unlock?.();}catch{}
+ const exit=document.exitFullscreen||document.webkitExitFullscreen;if((document.fullscreenElement||document.webkitFullscreenElement)&&exit)Promise.resolve(exit.call(document)).catch(()=>{});
+}
+async function enterFullscreen(frame){
+ if(expandedFrame===frame||document.fullscreenElement===frame){leaveFullscreen();return;}
+ if(expandedFrame)leaveFullscreen();expandedFrame=frame;frame.classList.add('expanded-video');savedPageOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
+ if(frame.id==='live-frame')resetLiveZoom();else resetReplayZoom();
+ const enter=frame.requestFullscreen||frame.webkitRequestFullscreen;
+ try{if(!enter)throw new Error('fullscreen unavailable');await enter.call(frame);}catch{if(expandedFrame===frame)frame.classList.add('screen-mode');}
+ if(expandedFrame!==frame)return;
+ if(matchMedia('(pointer: coarse)').matches||innerWidth<820){try{if(!screen.orientation?.lock)throw new Error('orientation unavailable');await screen.orientation.lock('landscape');if(expandedFrame!==frame)screen.orientation.unlock?.();}catch{if(expandedFrame===frame)frame.classList.add('rotate-landscape');}}
+}
+for(const prefix of ['live','replay']){el(prefix+'-fullscreen').onclick=()=>enterFullscreen(el(prefix+'-frame'));el(prefix+'-frame').querySelector('.fullscreen-close').onclick=leaveFullscreen;}
+for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(type,()=>{if(expandedFrame&&!document.fullscreenElement&&!document.webkitFullscreenElement&&!expandedFrame.classList.contains('screen-mode'))leaveFullscreen();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&expandedFrame)leaveFullscreen();});
+
 for (const direction of ['left','up','down','right']) {
   el('ptz-'+direction).onclick=async()=>{
     const id=liveCamera;
@@ -1145,20 +1155,40 @@ el('cloud-policy-form').onsubmit=async event=>{
 };
 el('r2-form').onsubmit=async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;
- el('cloud-result').textContent='Đang kiểm tra kết nối R2…';
+ el('r2-result').textContent='Đang kiểm tra kết nối R2…';
  try{
  const body=Object.fromEntries(new FormData(form));body.days=Number(body.days);body.enabled=el('backup-form').elements.r2_enabled.checked;
  const response=await fetch('/api/storage/r2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!response.ok)throw new Error(await response.text());
  form.elements.access_key.value='';form.elements.secret_key.value='';
- el('cloud-result').textContent='Đã lưu và kiểm tra kết nối R2. Video mới tự đưa vào hàng đợi sao lưu.';loadCloudSettings();
- }catch(error){el('cloud-result').textContent=error.message;}finally{button.disabled=false;}
+ el('r2-result').textContent='Đã lưu và kiểm tra kết nối R2. Video mới tự đưa vào hàng đợi sao lưu.';loadCloudSettings();
+ }catch(error){el('r2-result').textContent=error.message;}finally{button.disabled=false;}
 };
 function applySiteName(name){name=name||'CameraHome';document.title=name;el('site-brand').textContent=name;}
 el('site-form').onsubmit=async event=>{
   event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;
   try{await submit(form,'/api/site');applySiteName(form.elements.name.value.trim());el('site-result').textContent='Đã lưu tên website.';}
   catch(error){el('site-result').textContent=error.message;}finally{button.disabled=false;}
+};
+const deleteRangeForm=el('delete-range-form');let deleteTicket=null,deletePoll;
+for(const id of ['delete-from','delete-to']){el(id).value=today;el(id).max=today;}
+function invalidateDelete(){deleteTicket=null;el('delete-range-confirm').hidden=true;el('delete-range-preview').textContent='';}
+deleteRangeForm.onchange=()=>{if(el('delete-mode').value==='day')el('delete-to').value=el('delete-from').value;el('delete-to-label').hidden=el('delete-mode').value==='day';el('delete-to').min=el('delete-from').value;invalidateDelete();};
+async function deleteRequest(body){const response=await fetch('/api/recordings/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const value=await response.json();if(!response.ok)throw new Error(value.message||'Không thực hiện được tác vụ xóa.');return value;}
+deleteRangeForm.onsubmit=async event=>{
+ event.preventDefault();invalidateDelete();const button=deleteRangeForm.querySelector('button');button.disabled=true;
+ const scope={action:'preview',from:el('delete-from').value,to:el('delete-mode').value==='day'?el('delete-from').value:el('delete-to').value,sources:[...deleteRangeForm.querySelectorAll('input[name=source]:checked')].map(input=>input.value)};const key=JSON.stringify(scope);el('delete-range-status').textContent='Đang kiểm tra các nguồn đã chọn…';
+ try{const value=await deleteRequest(scope);const current={action:'preview',from:el('delete-from').value,to:el('delete-mode').value==='day'?el('delete-from').value:el('delete-to').value,sources:[...deleteRangeForm.querySelectorAll('input[name=source]:checked')].map(input=>input.value)};if(key!==JSON.stringify(current))return;deleteTicket=value.ticket;el('delete-range-preview').textContent=value.from+' → '+value.to+' · '+Object.entries(value.counts).map(([source,count])=>({local:'Máy chủ',r2:'R2',drive:'Drive'})[source]+': '+count+' video').join(' · ');el('delete-range-confirm').reset();el('delete-range-confirm').hidden=false;el('delete-range-status').textContent=value.message;}
+ catch(error){el('delete-range-status').textContent=error.message;}finally{button.disabled=false;}
+};
+async function pollRangeDelete(){
+ clearTimeout(deletePoll);try{const result=await read('/api/recordings/delete');const busy=result.state==='running';for(const input of [...deleteRangeForm.elements,...el('delete-range-confirm').elements])input.disabled=busy;el('delete-range-status').textContent=result.message||'';if(busy){el('delete-range-confirm').hidden=true;deletePoll=setTimeout(pollRangeDelete,2000);}else if(result.state==='done'){deleteTicket=null;resetReplay();if(currentView==='recordings')clips();}}
+ catch{el('delete-range-status').textContent='Chưa đọc được tiến trình xóa. Tác vụ trên máy chủ có thể vẫn đang chạy.';deletePoll=setTimeout(pollRangeDelete,5000);}
+}
+el('delete-range-confirm').onsubmit=async event=>{
+ event.preventDefault();if(!deleteTicket)return;const button=event.currentTarget.querySelector('button');button.disabled=true;
+ try{await deleteRequest({action:'delete',ticket:deleteTicket,confirm:event.currentTarget.elements.confirm.value});deleteTicket=null;await pollRangeDelete();}
+ catch(error){el('delete-range-status').textContent=error.message;button.disabled=false;}
 };
 let purgePoll;
 async function pollPurge(){
@@ -1187,16 +1217,16 @@ async function initializePage(){
   }
   el('add').hidden=!session.admin;
   el('drive').hidden=!session.admin;
-  el('cleanup').hidden=!session.admin;
+
   el('accounts-panel').hidden=!session.admin;
   el('site-panel').hidden=!session.admin;
-  el('cloud-panel').hidden=!session.admin;el('retention-panel').hidden=!session.admin;
+  el('cloud-panel').hidden=!session.admin;el('retention-panel').hidden=!session.admin;el('r2-panel').hidden=!session.admin;el('drive-retention-panel').hidden=!session.admin;el('replay-source-panel').hidden=!allowed('recordings');el('delete-recordings-panel').hidden=!session.admin;selectAdminTab(adminTab,false);
   const savedSource=localStorage.getItem('recording-source');if(['local','drive','r2'].includes(savedSource))el('recording-source').value=savedSource;
   updateSourceSummary();
   if(session.admin)loadCloudSettings();
   el('purge-panel').hidden=!session.admin;
   applySiteName(session.site_name);
-  if(session.admin){el('site-form').elements.name.value=session.site_name||'CameraHome';pollPurge();}
+  if(session.admin){el('site-form').elements.name.value=session.site_name||'CameraHome';pollPurge();pollRangeDelete();}
   if (session.admin) {accountForm.elements.password.required=true;accountsList();}
   if (!allowed('live')) el('live-empty').textContent='Tài khoản không được cấp quyền xem trực tiếp.';
   selectNav();

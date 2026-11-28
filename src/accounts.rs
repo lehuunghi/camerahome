@@ -415,6 +415,8 @@ async fn save_site(State(app):State<App>,Extension(user):Extension<Principal>,he
   assert!(permits(&p,&Method::GET,"/api/cloud/clips"));
   assert!(permits(&p,&Method::GET,"/api/cloud/media/r2/2026-11-22/07/bep/01.02.mp4"));
   assert!(!permits(&p,&Method::GET,"/api/cloud/media/drive/2026-11-22/07/ngu/01.02.mp4"));
+  assert!(!permits(&p,&Method::POST,"/api/cameras/bep/name"));
+  assert!(!permits(&p,&Method::POST,"/api/recordings/delete"));
   assert!(!permits(&p,&Method::GET,"/api/storage"));
   assert!(!permits(&p,&Method::POST,"/api/storage/r2"));
   assert!(!permits(&p,&Method::GET,"/api/cloud/media/r2/2026-11-22/07/../01.02.mp4"));

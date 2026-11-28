@@ -115,18 +115,18 @@ class Index:
               WHERE q.source=? AND q.target=? AND q.state='done' AND q.remote_id!=''""",(source,target))}
 
 
-def destination_targets(data):
+def destination_targets(data, enabled_only=True):
     """Return enabled destinations, never interpreting a missing config as ready."""
     p = read_json(data/'cloud-policy.json', {})
-    if not p.get('backup_enabled', True):
+    if enabled_only and not p.get('backup_enabled', True):
         return p, {}
     targets = {}
-    if p.get('drive_enabled', True) and (data/'drive.conf').is_file() and (data/'drive-folder').is_file():
+    if (not enabled_only or p.get('drive_enabled', True)) and (data/'drive.conf').is_file() and (data/'drive-folder').is_file():
         folder = (data/'drive-folder').read_text().strip()
         targets['drive'] = {'target': f'drive:{folder}/recordings', 'config': str(data/'drive.conf'),
                             'days': p.get('drive_days', 0), 'retention_seconds': int(p.get('drive_days',0))*86400, 'env': {}}
     r2 = read_json(data/'r2.json', {})
-    if r2 and p.get('r2_enabled', r2.get('enabled', False)):
+    if r2 and (not enabled_only or p.get('r2_enabled', r2.get('enabled', False))):
         targets['r2'] = {'target': f"r2:{r2['bucket']}/{r2['prefix']}/recordings", 'config': '/dev/null',
                          'days': r2['days'], 'retention_seconds': retention_seconds(p,'r2',r2['days']), 'env': {
             'RCLONE_CONFIG_R2_TYPE': 's3', 'RCLONE_CONFIG_R2_PROVIDER': 'Cloudflare',

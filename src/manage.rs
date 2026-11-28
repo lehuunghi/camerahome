@@ -34,6 +34,7 @@ fn internal() -> Problem {
 pub fn routes() -> Router<App> {
     Router::new()
         .route("/api/cameras", post(add_camera))
+        .route("/api/cameras/{id}/name",post(crate::camera_names::save))
         .route("/api/live/{id}", get(live))
         .route("/api/ptz/{id}", get(ptz_info).post(ptz_move))
         .route("/api/cameras/{id}/settings", get(camera_settings).post(change_camera_settings).delete(delete_camera))
@@ -47,6 +48,7 @@ pub fn routes() -> Router<App> {
 #[derive(Deserialize)]
 struct CameraInput {
     id: String,
+    name: Option<String>,
     ip: Ipv4Addr,
     #[serde(default)]
     mac: Option<String>,
@@ -59,6 +61,7 @@ struct CameraInput {
 
 async fn add_camera(State(app): State<App>, headers: HeaderMap, Json(input): Json<CameraInput>) -> Result<StatusCode, Problem> {
     require_origin(&headers)?;
+    let name=input.name.as_deref().map(crate::camera_names::validate).transpose()?;
     let mac = crate::mac::validate(input.mac.as_deref())?;
     let subnet = env::var("CAMERA_SUBNET").unwrap_or_else(|_| "192.168.88".into());
     let address = input.ip.octets();
@@ -77,6 +80,7 @@ async fn add_camera(State(app): State<App>, headers: HeaderMap, Json(input): Jso
     cameras.insert(input.id.clone(), json!({}));
     update_settings(&mut config, &input.id, &url, input.settings)?;
     save_config(&app, &config).await?;
+    crate::camera_names::write(&input.id,name.as_deref().unwrap_or("")).await?;
     crate::mac::set(&input.id, mac, input.auto_ip.unwrap_or(true)).await?;
     Ok(StatusCode::CREATED)
 }
@@ -165,7 +169,7 @@ async fn camera_settings(State(app): State<App>, Extension(user): Extension<crat
     let compact = camera["ffmpeg"]["inputs"][0]["path"].as_str().is_some_and(|path| path.ends_with("__compact"));
     let ip = if user.admin { camera_source(&config, &id).and_then(|url| reqwest::Url::parse(url).ok()).and_then(|url| url.host_str().map(str::to_owned)) } else { None };
     let identity = if user.admin { crate::mac::identity(&id).await? } else { json!(null) };
-    Ok(Json(json!({"mode":mode,"compact":compact,"ip":ip,"identity":identity})))
+    Ok(Json(json!({"name":crate::camera_names::display(&crate::camera_names::read().await?,&id),"mode":mode,"compact":compact,"ip":ip,"identity":identity})))
 }
 
 #[derive(Deserialize)]
@@ -608,6 +612,7 @@ async fn purge_all(State(app):State<App>,Extension(user):Extension<crate::accoun
     if input.confirm!="XOA TAT CA" {return Err(problem(StatusCode::BAD_REQUEST,"Nhập XOA TAT CA để xác nhận xóa vĩnh viễn."));}
     let _lock=app.management.lock().await;
     let _backup=app.drive_lock.try_lock().map_err(|_|problem(StatusCode::CONFLICT,"Đang sao lưu Drive. Hãy thử lại sau khi sao lưu xong."))?;
+    if fs::read("/app-data/delete-recordings-status.json").await.ok().and_then(|raw|serde_json::from_slice::<Value>(&raw).ok()).is_some_and(|status|status["state"].as_str()==Some("running")){return Err(problem(StatusCode::CONFLICT,"Đang xóa video theo ngày. Chờ tác vụ hoàn tất."));}
     let current=purge_status().await.0;
     if fs::try_exists(PURGE_REQUEST).await.unwrap_or(true) || matches!(current["state"].as_str(),Some("pending"|"running")) {
         return Err(problem(StatusCode::CONFLICT,"Đang xóa toàn bộ bản ghi. Vui lòng chờ."));

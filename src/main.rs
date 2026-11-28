@@ -1,4 +1,5 @@
 mod manage;
+mod camera_names;
 mod cloud;
 mod drive;
 mod mac;
@@ -30,6 +31,7 @@ struct Selection {
 #[derive(Serialize)]
 struct Camera {
     id: String,
+    name: String,
     fps: Option<f64>,
 }
 
@@ -42,9 +44,10 @@ async fn cameras(State(app): State<App>, Extension(user): Extension<accounts::Pr
         .send().await.map_err(|_| StatusCode::BAD_GATEWAY)?
         .error_for_status().map_err(|_| StatusCode::BAD_GATEWAY)?
         .json().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let names=crate::camera_names::read().await.map_err(|_|StatusCode::INTERNAL_SERVER_ERROR)?;
     let items = stats["cameras"].as_object().ok_or(StatusCode::BAD_GATEWAY)?;
     Ok(Json(items.iter().filter(|(id, _)| camera_id(id) && user.has_camera(id)).map(|(id, info)| Camera {
-        id: id.clone(), fps: info["camera_fps"].as_f64(),
+        id: id.clone(), name:crate::camera_names::display(&names,id), fps: info["camera_fps"].as_f64(),
     }).collect()))
 }
 
