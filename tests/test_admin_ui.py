@@ -17,3 +17,8 @@ class AdminStructureTests(unittest.TestCase):
         page=Page((Path(__file__).resolve().parents[1]/'web/index.html').read_text());self.assertEqual(page.duplicate,[]);self.assertNotIn('cleanup',page.ids)
         for form,panel in [('camera-form','cameras'),('camera-name-form','cameras'),('drive-form','backup'),('r2-form','backup'),('retention-form','storage'),('cloud-policy-form','storage'),('delete-range-form','storage'),('account-form','accounts'),('site-form','general')]:self.assertIn(('div','admin-panel-'+panel),page.ids[form])
         self.assertIn(('div','live-frame'),page.ids['live-video']);self.assertNotIn(('div','live-frame'),page.ids['live-fullscreen']);self.assertIn(('div','replay-frame'),page.ids['player-next'])
+
+    def test_replay_controls_have_one_restore_location_and_all_seek_controls(self):
+        page=Page((Path(__file__).resolve().parents[1]/'web/index.html').read_text());self.assertEqual(page.duplicate,[])
+        for control in ['timeline','timeline-viewport','timeline-time','speed','toggle-replay','prev-clip','next-clip']:
+            self.assertIn(('div','replay-controls'),page.ids[control]);self.assertIn(('div','replay-controls-home'),page.ids[control])

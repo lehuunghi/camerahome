@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../web/index.html'),'utf8');
 const block=html.slice(html.indexOf("const timeline = el('timeline')"),html.indexOf('async function openCamera'));
 class Element {
-  constructor(){this.style={};this.dataset={};this.hidden=true;this.value='';this.listeners={};this.children=[];this.currentTime=0;this.duration=10;this.readyState=0;this.paused=true;this.ended=false;this.error=null;this.seeking=false;this.classList={toggle(){}};}
+  constructor(){this.style={};this.dataset={};this.hidden=true;this.value='';this.listeners={};this.children=[];this.currentTime=0;this.duration=10;this.readyState=0;this.paused=true;this.ended=false;this.error=null;this.seeking=false;this.classList={values:new Set(),toggle(){},contains(key){return this.values.has(key);},add(key){this.values.add(key);}};}
   addEventListener(name,fn){(this.listeners[name]??=[]).push(fn);}
   emit(name){for(const fn of this.listeners[name]||[])fn();}
   pause(){this.paused=true;}
@@ -20,7 +20,7 @@ const paths=['2026-11-28/01/Cuu/00.00.mp4','2026-11-28/09/Cuu/00.00.mp4','2026-1
 function harness(read=async()=>[]){
   const els={},timers=new Map(),intervals=[],clock={now:1000};let nextTimer=0;
   const el=id=>els[id]??=(new Element());el('day').value='2026-11-28';el('filter').value='Cuu';el('speed').value='1';el('recording-source').value='r2';el('timeline-scale').options=['86400','21600','3600','900','300','60'].map(value=>({value}));
-  const context={el,player:el('player'),filter:el('filter'),day:el('day'),document:{hidden:false,createElement:()=>new Element()},currentView:'recordings',performance:{now:()=>clock.now},setIcon(){},cameraName:id=>id,resetReplayZoom(){},setInterval(fn,ms){intervals.push({fn,ms});},setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},read,allowed:()=>true,requestId:0,dayMs:86400000,URLSearchParams,console};
+  const context={matchMedia:()=>({matches:true}),el,player:el('player'),filter:el('filter'),day:el('day'),document:{hidden:false,createElement:()=>new Element()},currentView:'recordings',performance:{now:()=>clock.now},setIcon(){},cameraName:id=>id,resetReplayZoom(){},setInterval(fn,ms){intervals.push({fn,ms});},setTimeout(fn){const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},read,allowed:()=>true,requestId:0,dayMs:86400000,URLSearchParams,console};
   vm.createContext(context);vm.runInContext(block+`;globalThis.api={playClip,showClips,zoomTimeline,advance,resetReplay,stopReplay,clips,playlist,prefetchNext,applyRate,retryReplay,snap:()=>({activePath,playing,transition,player,slots,rows,replayGeneration}),setClock};`,context);
   const api=context.api;api.showClips(paths);
   function ready(video=api.snap().transition?.video,duration=10){video.duration=duration;video.readyState=1;video.emit('loadedmetadata');video.readyState=2;video.emit('loadeddata');return video;}
@@ -89,3 +89,5 @@ test('pausing cancels a retry without preventing retries after resume',()=>{
 
 test('timeline zoom clamps to day boundaries and preserves the selected clip',()=>{const h=harness();h.api.playClip(paths[0]);h.ready();h.api.zoomTimeline(60,86390);assert.equal(Number(h.el('timeline').max),86399);assert.equal(Number(h.el('timeline').min),86340);assert.equal(h.api.snap().activePath,paths[0]);h.api.zoomTimeline(60,0);assert.equal(Number(h.el('timeline').min),0);assert.equal(Number(h.el('timeline').max),60);assert.equal(h.el('timeline-ticks').children.length,5);});
 test('selecting a far-away video recenters a zoomed timeline without changing its zoom',()=>{const h=harness();h.api.zoomTimeline(60,0);h.api.playClip(paths[1]);assert.equal(Number(h.el('timeline').max)-Number(h.el('timeline').min),60);assert.ok(Number(h.el('timeline').min)<16*3600);assert.ok(Number(h.el('timeline').max)>16*3600);});
+
+test('timeline pan follows the vertical screen axis when the fullscreen surface is rotated',()=>{const h=harness();h.api.zoomTimeline(3600,40000);const view=h.el('timeline-viewport'),frame=h.el('replay-frame');view.getBoundingClientRect=()=>({left:0,top:20,width:40,height:400});view.setPointerCapture=()=>{};frame.classList.add('expanded-video');frame.classList.add('rotate-landscape');const before=Number(h.el('timeline').min);for(const fn of view.listeners.pointerdown)fn({button:0,pointerId:1,clientX:10,clientY:120});for(const fn of view.listeners.pointermove)fn({pointerId:1,clientX:10,clientY:220});assert.equal(Number(h.el('timeline').min),before-900);for(const fn of view.listeners.pointercancel)fn({pointerId:1,clientX:10,clientY:220});});
