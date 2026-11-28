@@ -908,6 +908,7 @@ function leaveFullscreen(){
  const exit=document.exitFullscreen||document.webkitExitFullscreen;if((document.fullscreenElement||document.webkitFullscreenElement)&&exit)Promise.resolve(exit.call(document)).catch(()=>{});
 }
 async function enterFullscreen(frame){
+ if(frame.hidden){if(frame.id==='replay-frame'&&rows.length)playClip(activePath||rows[0].path);else return;}
  if(expandedFrame===frame||document.fullscreenElement===frame){leaveFullscreen();return;}
  if(expandedFrame)leaveFullscreen();expandedFrame=frame;frame.classList.add('expanded-video');savedPageOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
  if(frame.id==='live-frame')resetLiveZoom();else{resetReplayZoom();frame.querySelector('.fullscreen-surface').append(el('replay-controls'));}
