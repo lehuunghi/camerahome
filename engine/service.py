@@ -345,7 +345,7 @@ async def transfer(source,row,remote,targets):
     policy,current=destination_targets(DATA)
     if remove_local_after_upload(INDEX,row,ROOT,policy,current):
         message=('R2 đã xác nhận; đã xóa video tạm trên máy chủ. Drive sao lưu từ R2.'
-                 if 'r2' in current else 'Google Drive đã xác nhận; đã xóa video tạm trên máy chủ.')
+                 if 'r2' in current and INDEX.confirmed(row['path'],[('r2',current['r2']['target'])]) else 'Google Drive đã xác nhận; đã xóa video tạm trên máy chủ.')
         (DATA/'local-retention-status').write_text(f'{message}|{int(time.time())}')
 
 
@@ -394,7 +394,7 @@ async def retention():
                     for source,r in targets.items():
                         if not r['retention_seconds'] or row['at']>=time.time()-r['retention_seconds']: continue
                         # R2 is the fallback original: do not expire it before Drive confirms.
-                        if source=='r2' and 'drive' in targets and not INDEX.confirmed(row['path'],[('drive',targets['drive']['target'])]): continue
+                        if source=='r2' and 'drive' in targets and not INDEX.confirmed(row['path'],[('drive',targets['drive']['target'])]) and not INDEX.deleted(row['path'],'drive',targets['drive']['target']): continue
                         if not INDEX.confirmed(row['path'],[(source,r['target'])]): continue
                         await cloud(r,['deletefile',r['target']+'/'+row['path']],source)
                         with INDEX.connect() as db:

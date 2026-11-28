@@ -40,6 +40,28 @@ class ScopedDeleteTests(unittest.IsolatedAsyncioTestCase):
         async def command(remote,args):return b''
         self.manager.remote_paths=listing;self.manager.command=command;await self.manager.preview({'from':'2020-01-02','to':'2020-01-02','sources':['drive']});await self.manager.run(self.manager.plan)
         self.assertEqual(self.manager.status['state'],'error');self.assertFalse(self.svc.DELETE_ACTIVE);self.assertTrue((self.svc.ROOT/self.path).exists())
+    def enable_r2(self):
+        (self.svc.DATA/'r2.json').write_text(json.dumps({'account_id':'test','bucket':'bucket','prefix':'home','access_key':'dummy','secret_key':'dummy','days':30,'enabled':True}))
+        (self.svc.DATA/'drive.conf').write_text('[drive]');(self.svc.DATA/'drive-folder').write_text('folder')
+    async def test_local_deletion_preserves_pending_drive_when_confirmed_r2_exists(self):
+        self.enable_r2();index=self.svc.INDEX
+        index.enqueue('r2','r2:bucket/home/recordings');index.complete(self.path,'r2','r2:bucket/home/recordings');index.enqueue('drive','drive:folder/recordings')
+        await self.manager.preview({'from':'2020-01-02','to':'2020-01-02','sources':['local']});await self.manager.run(self.manager.plan)
+        row=index.next_copy('drive','drive:folder/recordings',r2_first='r2:bucket/home/recordings');self.assertIsNotNone(row);self.assertEqual(row['path'],self.path)
+    async def test_deleting_last_r2_original_cancels_unrecoverable_pending_drive(self):
+        self.enable_r2();index=self.svc.INDEX;remaining={self.path}
+        index.enqueue('r2','r2:bucket/home/recordings');index.complete(self.path,'r2','r2:bucket/home/recordings');index.enqueue('drive','drive:folder/recordings');(self.svc.ROOT/self.path).unlink()
+        async def listing(remote,start,end):return set(remaining)
+        async def command(remote,args):remaining.clear();return b''
+        self.manager.remote_paths=listing;self.manager.command=command
+        await self.manager.preview({'from':'2020-01-02','to':'2020-01-02','sources':['r2']});await self.manager.run(self.manager.plan)
+        with index.connect() as db:self.assertEqual(db.execute("SELECT state FROM copies WHERE path=? AND source='drive'",(self.path,)).fetchone()[0],'cancelled')
+        self.assertEqual(self.manager.status['state'],'done')
+
+    def test_interrupted_job_is_marked_failed_without_leaving_recording_paused(self):
+        (self.svc.DATA/'delete-recordings-status.json').write_text(json.dumps({'state':'running'}))
+        manager=Manager(self.svc);self.assertEqual(manager.status['state'],'error');self.assertEqual(json.loads((self.svc.DATA/'delete-recordings-status.json').read_text())['state'],'error');self.assertFalse(self.svc.paused())
+
     async def test_unpreviewed_request_cannot_delete_anything(self):
         class Request:
             method='POST'

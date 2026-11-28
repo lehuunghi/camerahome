@@ -21,7 +21,7 @@ def selected(path,start,end):
 class Manager:
     def __init__(self,svc):
         self.svc=svc;self.plan=None;self.task=None;self.status=read_json(svc.DATA/'delete-recordings-status.json',{'state':'idle'})
-        if self.status.get('state')=='running':self.status.update(state='error',message='Tác vụ bị ngắt khi dịch vụ khởi động lại. Kiểm tra phạm vi trước khi xóa tiếp.')
+        if self.status.get('state')=='running':self.persist(state='error',message='Tác vụ bị ngắt khi dịch vụ khởi động lại. Kiểm tra phạm vi trước khi xóa tiếp.')
     def persist(self,**data):
         self.status.update(data);self.status['at']=time.time();file=self.svc.DATA/'delete-recordings-status.json';tmp=file.with_suffix('.new');tmp.write_text(json.dumps(self.status));tmp.chmod(0o600);tmp.replace(file)
     async def command(self,remote,args):
@@ -78,9 +78,11 @@ class Manager:
                             file=svc.ROOT/path
                             if file.is_symlink() or not file.resolve().is_relative_to(svc.ROOT.resolve()):raise RuntimeError('Đường dẫn video không hợp lệ.')
                             file.unlink(missing_ok=True)
+                        _,enabled=destination_targets(svc.DATA)
+                        r2_target=enabled.get('r2',{}).get('target','')
                         with svc.INDEX.connect() as db:
                             for path in paths:
-                                db.execute('UPDATE clips SET deleted_local=1 WHERE path=?',(path,));db.execute("UPDATE copies SET state='cancelled' WHERE path=? AND state IN ('pending','uploading','error')",(path,))
+                                db.execute('UPDATE clips SET deleted_local=1 WHERE path=?',(path,));db.execute("UPDATE copies SET state='cancelled' WHERE path=? AND state IN ('pending','uploading','error') AND (source!='drive' OR NOT EXISTS (SELECT 1 FROM copies r WHERE r.path=copies.path AND r.source='r2' AND r.target=? AND r.state='done'))",(path,r2_target))
                             segments=list(db.execute('SELECT path FROM segments WHERE start>=? AND start<?',(plan['start'],plan['end'])))
                             for row in segments:
                                 file=Path(row[0])
@@ -96,7 +98,9 @@ class Manager:
                         remaining=await self.remote_paths(remote,plan['start'],plan['end'])
                         if remaining:raise RuntimeError('Kho lưu trữ vẫn còn video. Chưa xác nhận xóa hoàn tất.')
                         with svc.INDEX.connect() as db:
-                            for path in paths:db.execute("INSERT INTO copies(path,source,target,state) VALUES(?,?,?,'deleted') ON CONFLICT(path,source,target) DO UPDATE SET state='deleted',error=''",(path,source,remote['target']))
+                            for path in paths:
+                                db.execute("INSERT INTO copies(path,source,target,state) VALUES(?,?,?,'deleted') ON CONFLICT(path,source,target) DO UPDATE SET state='deleted',error=''",(path,source,remote['target']))
+                                if not (svc.ROOT/path).is_file():db.execute("UPDATE copies SET state='cancelled' WHERE path=? AND source!=? AND state IN ('pending','error','uploading')",(path,source))
                         catalog=svc.DATA/('cloud-catalog-'+source+'.json');saved=read_json(catalog,{})
                         if saved.get('target')==remote['target']:
                             for field in ('files','objects'):saved[field]={p:v for p,v in saved.get(field,{}).items() if not selected(p,plan['start'],plan['end'])}

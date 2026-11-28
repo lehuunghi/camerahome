@@ -74,7 +74,7 @@ class Index:
     def next_copy(self, source, target, r2_first=None):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            gate=" AND EXISTS (SELECT 1 FROM copies r WHERE r.path=q.path AND r.source='r2' AND r.target=? AND r.state='done')" if r2_first else ""
+            gate=" AND EXISTS (SELECT 1 FROM copies r WHERE r.path=q.path AND r.source='r2' AND r.target=? AND (r.state='done' OR (r.state='deleted' AND c.deleted_local=0)))" if r2_first else ""
             params=[source,target,time.time()]+([r2_first] if r2_first else [])
             row = db.execute("""SELECT c.*,q.attempts FROM copies q JOIN clips c USING(path)
               WHERE q.source=? AND q.target=? AND q.state IN ('pending','error') AND q.retry<=?"""+gate+
@@ -96,6 +96,10 @@ class Index:
         with self.connect() as db:
             db.execute("UPDATE copies SET state='error',attempts=?,retry=?,error=? WHERE path=? AND source=? AND target=?",
                        (attempts+1, time.time()+delay, message, path, source, target))
+
+    def deleted(self,path,source,target):
+        with self.connect() as db:
+            return db.execute("SELECT 1 FROM copies WHERE path=? AND source=? AND target=? AND state='deleted'",(path,source,target)).fetchone() is not None
 
     def confirmed(self, path, targets):
         if not targets:
@@ -153,6 +157,7 @@ def selected_mode(camera):
 def eligible_local_delete(row, policy, targets, index, modified):
     if not policy.get('backup_enabled', True):
         return False
+    targets=[target for target in targets if not index.deleted(row['path'],*target)]
     primary=[target for target in targets if target[0]=='r2'] or [target for target in targets if target[0]=='drive']
     if not policy.get('local_enabled', True):
         return bool(primary) and index.confirmed(row['path'],primary)
@@ -165,8 +170,9 @@ def eligible_local_delete(row, policy, targets, index, modified):
 
 
 def remove_local_after_upload(index, row, root, policy, targets):
-    primary=targets.get('r2') or targets.get('drive')
-    source='r2' if 'r2' in targets else 'drive'
+    eligible={source:remote for source,remote in targets.items() if not index.deleted(row['path'],source,remote['target'])}
+    primary=eligible.get('r2') or eligible.get('drive')
+    source='r2' if 'r2' in eligible else 'drive'
     if (not policy.get('backup_enabled',True) or policy.get('local_enabled',True)
             or not primary or not index.confirmed(row['path'],[(source,primary['target'])])):
         return False

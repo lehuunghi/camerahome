@@ -570,11 +570,11 @@ pub async fn backup_worker(app:App){
 }
 
 
-async fn delete_recordings(State(app):State<App>,Extension(user):Extension<Principal>,method:Method,headers:HeaderMap,body:Option<Json<Value>>)->Result<(StatusCode,Json<Value>),Problem>{
+async fn delete_recordings(State(app):State<App>,Extension(user):Extension<Principal>,method:Method,headers:HeaderMap,body:axum::body::Bytes)->Result<(StatusCode,Json<Value>),Problem>{
  if !user.admin{return Err((StatusCode::FORBIDDEN,"Chỉ admin được xóa bản ghi."));}
  let _guard=if method==Method::POST{Some(app.management.lock().await)}else{None};
  if method==Method::POST&&purge_busy().await{return Err((StatusCode::CONFLICT,"Đang xóa toàn bộ video máy chủ. Chờ tác vụ hoàn tất."));}
  let mut request=app.client.request(method.clone(),format!("{}/api/recordings/delete",app.frigate)).timeout(Duration::from_secs(180));
- if method==Method::POST{crate::manage::require_origin(&headers)?;request=request.json(&body.ok_or_else(bad)?.0);}
+ if method==Method::POST{crate::manage::require_origin(&headers)?;request=request.json(&serde_json::from_slice::<Value>(&body).map_err(|_|bad())?);}
  let response=request.send().await.map_err(|_|error())?;let status=response.status();let value=response.json::<Value>().await.map_err(|_|error())?;if value["state"].as_str()==Some("done"){LIST_CACHE.lock().await.clear();LIST_ERRORS.lock().await.clear();}Ok((status,Json(value)))
 }

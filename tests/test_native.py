@@ -67,6 +67,14 @@ class NativeIndexTests(unittest.TestCase):
         p={'local_enabled':False};targets={'r2':{'target':'r2:primary'},'drive':{'target':'drive:current'}}
         self.assertFalse(remove_local_after_upload(self.index,{'path':self.path,'size':5},self.root,p,targets))
 
+    def test_explicit_r2_deletion_allows_drive_from_remaining_local_and_cleanup(self):
+        for source,target in [('r2','r2:primary'),('drive','drive:backup')]:self.index.enqueue(source,target)
+        with self.index.connect() as db:db.execute("UPDATE copies SET state='deleted' WHERE source='r2'")
+        row=self.index.next_copy('drive','drive:backup',r2_first='r2:primary');self.assertIsNotNone(row)
+        self.index.complete(self.path,'drive','drive:backup')
+        self.assertTrue(remove_local_after_upload(self.index,row,self.root,{'local_enabled':False},{'r2':{'target':'r2:primary'},'drive':{'target':'drive:backup'}}))
+        self.assertFalse(self.file.exists())
+
     def test_event_or_semantics_and_pre_post_buffer(self):
         self.index.event('camera',100,'crying',.8)
         self.assertTrue(self.index.active('camera',97,99))
