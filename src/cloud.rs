@@ -176,7 +176,7 @@ fn clip_time(path:&str)->Option<i64>{
 #[derive(Deserialize)]struct ClipQuery{source:String,day:String,camera:Option<String>}
 #[derive(Default,Serialize,Deserialize)]
 #[serde(default)]
-struct Catalog{target:String,files:BTreeMap<String,u64>,days:std::collections::BTreeSet<String>,complete:bool}
+struct Catalog{target:String,files:BTreeMap<String,u64>,objects:BTreeMap<String,crate::drive::Object>,days:std::collections::BTreeSet<String>,complete:bool}
 static CATALOG_LOCK:LazyLock<tokio::sync::Mutex<()>>=LazyLock::new(Default::default);
 fn source_name(r:&Remote)->&'static str{if r.config=="/app-data/drive.conf"{"drive"}else{"r2"}}
 async fn catalog(r:&Remote)->Catalog{
@@ -189,7 +189,8 @@ async fn catalog(r:&Remote)->Catalog{
    .query(&[("source",source_name(r)),("target",r.target.as_str())]).timeout(Duration::from_secs(5)).send().await {
    if let Ok(value)=response.json::<Value>().await {
     if let Some(files)=value["files"].as_object(){for (path,size) in files{if let Some(size)=size.as_u64(){stored.files.insert(path.clone(),size);}}}
-    if let Some(expired)=value["expired"].as_array(){for path in expired.iter().filter_map(Value::as_str){stored.files.remove(path);}}
+    if let Some(objects)=value["objects"].as_object(){for (path,object) in objects{if let Ok(object)=serde_json::from_value::<crate::drive::Object>(object.clone()){if object.valid(){stored.objects.insert(path.clone(),object);}}}}
+    if let Some(expired)=value["expired"].as_array(){for path in expired.iter().filter_map(Value::as_str){stored.files.remove(path);stored.objects.remove(path);}}
    }
   }
  }
@@ -275,7 +276,7 @@ fn byte_range(range:Option<&str>,size:u64)->Result<(u64,u64,bool),()>{
  let end=if end.is_empty(){size-1}else{end.parse::<u64>().map_err(|_|())?.min(size-1)};
  if start>=size||start>end{return Err(());}Ok((start,end,true))
 }
-fn media_response(body:Body,start:u64,end:u64,size:u64,partial:bool)->Result<Response,Problem>{
+pub(crate) fn media_response(body:Body,start:u64,end:u64,size:u64,partial:bool)->Result<Response,Problem>{
  let mut response=Response::builder().status(if partial{StatusCode::PARTIAL_CONTENT}else{StatusCode::OK})
  .header(header::CONTENT_TYPE,"video/mp4").header(header::ACCEPT_RANGES,"bytes").header(header::CONTENT_LENGTH,(end-start+1).to_string())
  .header(header::CACHE_CONTROL,"private, no-store").header("X-Content-Type-Options","nosniff");
@@ -322,6 +323,29 @@ async fn media(State(app):State<App>,Extension(user):Extension<Principal>,Path((
  if method==Method::HEAD{return media_response(Body::empty(),start,end,size,partial);}
  // Serve a local cache only after the cloud copy was confirmed above.
  if let Some(response)=cached_media(app.recordings.join(&path),size,start,end,partial).await?{return Ok(response);}
+ if source=="drive" {
+  let object=match saved.objects.get(&path).filter(|object|object.valid()&&object.size==size){
+   Some(object)=>object.clone(),
+   None=>{
+    // Older recordings discover their Drive ID once, then reuse it for every seek.
+    let _guard=DRIVE_DISCOVERY.lock().await;
+    let refreshed=catalog(&r).await;
+    if let Some(object)=refreshed.objects.get(&path).filter(|object|object.valid()&&object.size==size){object.clone()}else{
+     let target=format!("{}/{}",r.target,path);
+     let raw=output(&r,&["lsjson",&target,"--stat","--hash"],60).await?;
+     let item:Value=serde_json::from_slice(&raw).map_err(|_|error())?;
+     let object=crate::drive::Object{id:item["ID"].as_str().unwrap_or("").into(),size:item["Size"].as_u64().unwrap_or(0),md5:String::new()};
+     if !object.valid()||object.size!=size{return Err(error());}
+     let _catalog_guard=CATALOG_LOCK.lock().await;
+     let mut data=catalog(&r).await;data.objects.insert(path.clone(),object.clone());
+     private("/app-data/cloud-catalog-drive.json",&serde_json::to_vec(&data).map_err(|_|error())?).await?;
+     object
+    }
+   }
+  };
+  let permit=JOBS.clone().try_acquire_owned().map_err(|_|(StatusCode::TOO_MANY_REQUESTS,"Đang phát quá nhiều video đám mây."))?;
+  return crate::drive::media(object,start,end,partial,permit).await;
+ }
  let permit=JOBS.clone().try_acquire_owned().map_err(|_|(StatusCode::TOO_MANY_REQUESTS,"Đang phát quá nhiều video đám mây."))?;
  let target=format!("{}/{}",r.target,path);
  let mut child=command(&r).args(["cat",&target,"--offset",&start.to_string(),"--count",&length.to_string()]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_|error())?;

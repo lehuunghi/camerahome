@@ -25,6 +25,9 @@ class Index:
               CREATE TABLE IF NOT EXISTS segments(path TEXT PRIMARY KEY, camera TEXT,
                  start REAL, end REAL, state TEXT DEFAULT 'buffer', clip TEXT);
             ''')
+            columns={row[1] for row in db.execute('PRAGMA table_info(copies)')}
+            for name in ('remote_id','md5'):
+                if name not in columns:db.execute("ALTER TABLE copies ADD COLUMN "+name+" TEXT DEFAULT ''")
             db.execute("UPDATE copies SET state='pending' WHERE state='uploading'")
 
     @contextlib.contextmanager
@@ -81,10 +84,12 @@ class Index:
                            (row['path'], source, target))
             return dict(row) if row else None
 
-    def complete(self, path, source, target):
+    def complete(self, path, source, target, metadata=None):
+        metadata=metadata or {}
+        hashes={k.lower():v.lower() for k,v in metadata.get('Hashes',{}).items() if isinstance(v,str)}
         with self.connect() as db:
-            db.execute("UPDATE copies SET state='done',confirmed=?,error='' WHERE path=? AND source=? AND target=?",
-                       (time.time(), path, source, target))
+            db.execute("UPDATE copies SET state='done',confirmed=?,error='',remote_id=?,md5=? WHERE path=? AND source=? AND target=?",
+                       (time.time(),metadata.get('ID',''),hashes.get('md5',''),path,source,target))
 
     def fail(self, path, source, target, attempts, message):
         delay = min(3600, 15 * 2**min(attempts, 8))
@@ -103,6 +108,11 @@ class Index:
         with self.connect() as db:
             return {r['path']: r['size'] for r in db.execute('''SELECT c.path,c.size FROM clips c
               JOIN copies q USING(path) WHERE q.source=? AND q.target=? AND q.state='done' ''', (source, target))}
+
+    def objects(self, source, target):
+        with self.connect() as db:
+            return {r['path']:{'id':r['remote_id'],'size':r['size'],'md5':r['md5']} for r in db.execute("""SELECT c.path,c.size,q.remote_id,q.md5 FROM clips c JOIN copies q USING(path)
+              WHERE q.source=? AND q.target=? AND q.state='done' AND q.remote_id!=''""",(source,target))}
 
 
 def destination_targets(data):

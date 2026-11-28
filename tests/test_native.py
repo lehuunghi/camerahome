@@ -19,6 +19,23 @@ class NativeIndexTests(unittest.TestCase):
 
     def tearDown(self): self.tmp.cleanup()
 
+    def test_confirmed_drive_id_is_scoped_to_target_and_excludes_pending_or_expired(self):
+        self.index.enqueue('drive','drive:folder/recordings')
+        self.assertEqual(self.index.objects('drive','drive:folder/recordings'),{})
+        self.index.complete(self.path,'drive','drive:folder/recordings',{'ID':'file_123','Hashes':{'MD5':'ABC'}})
+        obj=self.index.objects('drive','drive:folder/recordings')[self.path]
+        self.assertEqual(obj,{'id':'file_123','size':5,'md5':'abc'})
+        self.assertEqual(self.index.objects('drive','drive:other/recordings'),{})
+        with self.index.connect() as db:db.execute("UPDATE copies SET state='expired'")
+        self.assertEqual(self.index.objects('drive','drive:folder/recordings'),{})
+
+    def test_existing_database_migration_keeps_confirmed_copies(self):
+        self.index.enqueue('drive','drive:folder');self.index.complete(self.path,'drive','drive:folder')
+        again=Index(self.root/'index.sqlite')
+        self.assertTrue(again.confirmed(self.path,[('drive','drive:folder')]))
+        again.complete(self.path,'drive','drive:folder',{'ID':'remote_id'})
+        self.assertEqual(again.objects('drive','drive:folder')[self.path]['id'],'remote_id')
+
     def test_event_or_semantics_and_pre_post_buffer(self):
         self.index.event('camera',100,'crying',.8)
         self.assertTrue(self.index.active('camera',97,99))

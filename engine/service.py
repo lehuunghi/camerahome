@@ -311,6 +311,7 @@ async def cloud(remote,args,source):
 
 async def transfer(source,row,remote,targets):
     target=remote['target']+'/'+row['path']
+    metadata=None
     r2=targets.get('r2')
     if source=='drive' and r2 and INDEX.confirmed(row['path'],[('r2',r2['target'])]):
         # One rclone process streams R2 -> Drive. No full-file local download.
@@ -321,6 +322,7 @@ async def transfer(source,row,remote,targets):
         await cloud(bridge,['copyto',origin,target,'--checksum'],source)
         destination=json.loads(await cloud(remote,['lsjson',target,'--stat','--hash'],source))
         if destination.get('Size')!=row['size']:raise RuntimeError('Drive size verification failed')
+        metadata=destination
         a={k.lower():v.lower() for k,v in source_stat.get('Hashes',{}).items() if isinstance(v,str)}
         b={k.lower():v.lower() for k,v in destination.get('Hashes',{}).items() if isinstance(v,str)}
         if a.get('md5') and b.get('md5') and a['md5']!=b['md5']:raise RuntimeError('Drive checksum verification failed')
@@ -332,10 +334,11 @@ async def transfer(source,row,remote,targets):
         if file.stat().st_size!=row['size'] or await asyncio.to_thread(digest,'sha256')!=row['sha256']:raise RuntimeError('original verification failed')
         await cloud(remote,['copyto',str(file),target,'--checksum'],source)
         stat=json.loads(await cloud(remote,['lsjson',target,'--stat','--hash'],source))
+        metadata=stat
         hashes={k.lower():v.lower() for k,v in stat.get('Hashes',{}).items() if isinstance(v,str)}
         if stat.get('Size')!=row['size']:raise RuntimeError('cloud size verification failed')
         if hashes.get('md5') and hashes['md5']!=await asyncio.to_thread(digest,'md5'):raise RuntimeError('cloud checksum verification failed')
-    INDEX.complete(row['path'],source,remote['target'])
+    INDEX.complete(row['path'],source,remote['target'],metadata)
     if source=='r2':
         policy,current=destination_targets(DATA)
         if remove_local_after_r2(INDEX,row,ROOT,policy,current):
@@ -460,7 +463,7 @@ async def catalog(request):
     files=INDEX.catalog(source,target)
     with INDEX.connect() as db:
         expired=[r[0] for r in db.execute("SELECT path FROM copies WHERE source=? AND target=? AND state='expired'",(source,target))]
-    return web.json_response({'target':target,'files':files,'expired':expired,'days':[],'complete':False})
+    return web.json_response({'target':target,'files':files,'objects':INDEX.objects(source,target),'expired':expired,'days':[],'complete':False})
 
 
 PTZ={}
