@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 import yaml
 from vision import MotionDetector
-from core import Index, destination_targets, read_json, selected_mode, eligible_local_delete, remove_local_after_r2
+from core import Index, destination_targets, read_json, selected_mode, eligible_local_delete, remove_local_after_upload
 
 DATA = Path(os.getenv('DATA_DIR', '/app-data'))
 ROOT = Path(os.getenv('RECORDINGS_DIR', '/recordings'))
@@ -339,10 +339,12 @@ async def transfer(source,row,remote,targets):
         if stat.get('Size')!=row['size']:raise RuntimeError('cloud size verification failed')
         if hashes.get('md5') and hashes['md5']!=await asyncio.to_thread(digest,'md5'):raise RuntimeError('cloud checksum verification failed')
     INDEX.complete(row['path'],source,remote['target'],metadata)
-    if source=='r2':
-        policy,current=destination_targets(DATA)
-        if remove_local_after_r2(INDEX,row,ROOT,policy,current):
-            (DATA/'local-retention-status').write_text(f'R2 đã xác nhận; đã xóa video tạm trên máy chủ. Drive sao lưu từ R2.|{int(time.time())}')
+    policy,current=destination_targets(DATA)
+    if remove_local_after_upload(INDEX,row,ROOT,policy,current):
+        message=('R2 đã xác nhận; đã xóa video tạm trên máy chủ. Drive sao lưu từ R2.'
+                 if 'r2' in current else 'Google Drive đã xác nhận; đã xóa video tạm trên máy chủ.')
+        (DATA/'local-retention-status').write_text(f'{message}|{int(time.time())}')
+
 
 
 async def uploader(source):

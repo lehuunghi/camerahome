@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'engine'))
-from core import Index, destination_targets, eligible_local_delete, selected_mode, remove_local_after_r2, retention_seconds
+from core import Index, destination_targets, eligible_local_delete, selected_mode, remove_local_after_upload, retention_seconds
 
 
 class NativeIndexTests(unittest.TestCase):
@@ -35,6 +35,37 @@ class NativeIndexTests(unittest.TestCase):
         self.assertTrue(again.confirmed(self.path,[('drive','drive:folder')]))
         again.complete(self.path,'drive','drive:folder',{'ID':'remote_id'})
         self.assertEqual(again.objects('drive','drive:folder')[self.path]['id'],'remote_id')
+
+    def test_drive_only_deletes_local_only_after_current_destination_confirms(self):
+        p={'backup_enabled':True,'local_enabled':False}
+        targets={'drive':{'target':'drive:current'}}
+        row={'path':self.path,'size':self.file.stat().st_size,'at':time.time()}
+        self.index.enqueue('drive','drive:current')
+        self.assertFalse(remove_local_after_upload(self.index,row,self.root,p,targets))
+        self.index.fail(self.path,'drive','drive:current',0,'size mismatch')
+        self.assertTrue(self.file.exists())
+        self.assertFalse(eligible_local_delete(row,p,[('drive','drive:current')],self.index,time.time()))
+        self.index.enqueue('drive','drive:old');self.index.complete(self.path,'drive','drive:old')
+        self.assertFalse(remove_local_after_upload(self.index,row,self.root,p,targets))
+        self.index.complete(self.path,'drive','drive:current',{'ID':'verified'})
+        self.assertTrue(eligible_local_delete(row,p,[('drive','drive:current')],self.index,time.time()))
+        self.assertTrue(remove_local_after_upload(self.index,row,self.root,p,targets))
+        self.assertFalse(self.file.exists())
+        self.assertEqual(self.index.catalog('drive','drive:current')[self.path],row['size'])
+
+    def test_drive_only_keep_local_when_enabled_or_backup_disabled(self):
+        self.index.enqueue('drive','drive:current');self.index.complete(self.path,'drive','drive:current')
+        row={'path':self.path,'size':self.file.stat().st_size}
+        for p,targets in [({'local_enabled':True},{'drive':{'target':'drive:current'}}),
+                          ({'local_enabled':False,'backup_enabled':False},{'drive':{'target':'drive:current'}}),
+                          ({'local_enabled':False},{})]:
+            self.assertFalse(remove_local_after_upload(self.index,row,self.root,p,targets))
+            self.assertTrue(self.file.exists())
+
+    def test_r2_primary_still_requires_r2_confirmation_if_drive_is_done(self):
+        self.index.enqueue('drive','drive:current');self.index.complete(self.path,'drive','drive:current')
+        p={'local_enabled':False};targets={'r2':{'target':'r2:primary'},'drive':{'target':'drive:current'}}
+        self.assertFalse(remove_local_after_upload(self.index,{'path':self.path,'size':5},self.root,p,targets))
 
     def test_event_or_semantics_and_pre_post_buffer(self):
         self.index.event('camera',100,'crying',.8)
@@ -86,9 +117,9 @@ class NativeIndexTests(unittest.TestCase):
         p={'backup_enabled':True,'local_enabled':False}
         targets={'r2':{'target':'bucket'},'drive':{'target':'folder'}}
         row={'path':self.path,'size':self.file.stat().st_size}
-        self.assertFalse(remove_local_after_r2(self.index,row,self.root,p,targets))
+        self.assertFalse(remove_local_after_upload(self.index,row,self.root,p,targets))
         self.index.complete(self.path,'r2','bucket')
-        self.assertTrue(remove_local_after_r2(self.index,row,self.root,p,targets))
+        self.assertTrue(remove_local_after_upload(self.index,row,self.root,p,targets))
         self.assertFalse(self.file.exists())
         self.assertIsNotNone(self.index.next_copy('drive','folder',r2_first='bucket'))
         self.assertEqual(self.index.catalog('r2','bucket')[self.path],row['size'])
@@ -96,7 +127,7 @@ class NativeIndexTests(unittest.TestCase):
     def test_local_storage_on_preserves_original_after_r2_upload(self):
         self.index.enqueue('r2','bucket');self.index.complete(self.path,'r2','bucket')
         row={'path':self.path,'size':self.file.stat().st_size}
-        self.assertFalse(remove_local_after_r2(self.index,row,self.root,{'local_enabled':True},{'r2':{'target':'bucket'}}))
+        self.assertFalse(remove_local_after_upload(self.index,row,self.root,{'local_enabled':True},{'r2':{'target':'bucket'}}))
         self.assertTrue(self.file.exists())
 
     def test_hour_retention_and_legacy_days(self):

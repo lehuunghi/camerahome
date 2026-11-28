@@ -96,6 +96,32 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(service.INDEX.confirmed(path,[('drive',remote['target'])]))
         finally:service.cloud=old_cloud
 
+    async def test_drive_only_upload_verifies_checksum_before_immediate_local_deletion(self):
+        import hashlib
+        service=self.service;content=b'original drive-only camera video'
+        file=service.ROOT/'2026-11-28/10/test/00.00.mp4';file.parent.mkdir(parents=True);file.write_bytes(content)
+        path=service.INDEX.register(file,service.ROOT,'test',1795860000.,2)
+        (service.DATA/'cloud-policy.json').write_text(json.dumps({'backup_enabled':True,'local_enabled':False,'r2_enabled':False,'drive_enabled':True}))
+        (service.DATA/'drive.conf').write_text('[drive]');(service.DATA/'drive-folder').write_text('folder')
+        target='drive:folder/recordings';service.INDEX.enqueue('drive',target);row=service.INDEX.next_copy('drive',target)
+        remote={'target':target,'config':'drive.conf','env':{}};calls=[];old_cloud=service.cloud;valid=False
+        async def fake_cloud(remote,args,source):
+            calls.append(args)
+            if args[0]=='lsjson':return json.dumps({'ID':'drive_video_id','Size':len(content),'Hashes':{'MD5':hashlib.md5(content).hexdigest() if valid else 'wrong'}}).encode()
+            return b''
+        service.cloud=fake_cloud
+        try:
+            with self.assertRaisesRegex(RuntimeError,'checksum'):
+                await service.transfer('drive',row,remote,{'drive':remote})
+            self.assertTrue(file.exists());self.assertFalse(service.INDEX.confirmed(path,[('drive',target)]))
+            valid=True
+            await service.transfer('drive',row,remote,{'drive':remote})
+            self.assertTrue(service.INDEX.confirmed(path,[('drive',target)]));self.assertFalse(file.exists())
+            self.assertEqual(next(args for args in calls if args[0]=='copyto')[1],str(file))
+            self.assertIn('Google Drive', (service.DATA/'local-retention-status').read_text())
+            self.assertEqual(service.INDEX.objects('drive',target)[path]['id'],'drive_video_id')
+        finally:service.cloud=old_cloud
+
     async def test_safe_cloud_error_never_exposes_credentials(self):
         reason=self.service.safe_cloud_error(b'403 rateLimitExceeded secret-token')
         self.assertIn('API',reason);self.assertNotIn('secret-token',reason)

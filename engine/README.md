@@ -31,3 +31,5 @@ Tests: `python -m unittest discover -s tests -v`; inside engine image, `python -
 Administration → Thời gian giữ video has separate server and R2 duration controls in hours or days. Durations are stored as seconds in cloud-policy.json; absent fields preserve the legacy day settings. Zero disables expiry. Saving retention never changes backup switches or credentials. Server duration applies only with local storage enabled; local-off continues immediate verified-R2 cleanup. R2 expiry still protects copies awaiting enabled Drive backup.
 
 Motion now requires localized frame-to-frame change for three consecutive samples in addition to foreground area; a stationary foreground object does not extend recording. Configurations are cached by file modification time. FFmpeg filter/encoder threads and OpenCV threads are bounded.
+
+When R2 backup is off, finalized clips upload directly from local staging to Drive. With local storage off, staging is removed immediately after remote size/checksum verification. Failed or unconfirmed copies stay local for retry. With R2 on, it remains the primary confirmed copy and Drive streams from R2.

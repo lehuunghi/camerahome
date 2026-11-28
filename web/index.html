@@ -249,7 +249,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <section class="panel" id="retention-panel" hidden>
 <div class="section-heading"><span class="eyebrow">LƯU TRỮ</span><h2>Thời gian giữ video</h2><p class="notice">Đặt riêng cho từng nơi. Thay đổi ở đây không đổi công tắc sao lưu.</p></div>
 <form id="retention-form">
-<div class="retention-target"><h3>Máy chủ</h3><p class="notice" id="local-retention-mode"></p><div class="duration-row"><label>Thời gian <input name="local_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="local_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Áp dụng khi bật lưu trên máy chủ. Tắt lưu máy chủ: xóa file sau khi R2 xác nhận. Chưa sao lưu thành công sẽ giữ lại.</p></div>
+<div class="retention-target"><h3>Máy chủ</h3><p class="notice" id="local-retention-mode"></p><div class="duration-row"><label>Thời gian <input name="local_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="local_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Áp dụng khi bật lưu trên máy chủ. Tắt lưu máy chủ: xóa file sau khi R2 xác nhận; nếu tắt R2 thì chờ Google Drive xác nhận. Chưa sao lưu thành công sẽ giữ lại.</p></div>
 <div class="retention-target"><h3>Cloudflare R2</h3><p class="notice">Tính từ thời điểm ghi hình.</p><div class="duration-row"><label>Thời gian <input name="r2_value" type="number" min="0" max="87600" step="1" required></label><label>Đơn vị <select name="r2_unit"><option value="hours">Giờ</option><option value="days">Ngày</option></select></label></div><p class="hint">Quá thời hạn sẽ tự dọn. Bản đang chờ sao lưu Drive vẫn được bảo vệ. Đặt 0 để không tự xóa.</p></div>
 <button type="submit" class="accent">Lưu thời gian</button></form><p id="retention-result" role="status"></p></section>
 <section class="panel" id="cloud-panel" hidden><h2>Bật/tắt sao lưu</h2><p id="engine-status" role="status"></p>
@@ -1104,7 +1104,7 @@ async function loadCloudSettings(){
   policy.local_days.value=state.local_days||0;
   const retention=el('retention-form').elements;
   for(const key of ['local','r2']){const seconds=Number(state[key+'_retention_seconds']||0);const unit=state[key+'_retention_unit']||(seconds%86400===0?'days':'hours');retention[key+'_value'].max=unit==='days'?3650:87600;retention[key+'_unit'].value=unit;retention[key+'_value'].value=seconds/(unit==='days'?86400:3600);}
-  el('local-retention-mode').textContent=state.local_enabled?'Đang giữ bản ghi trên máy chủ.':'Hiện xóa ngay sau khi R2 xác nhận.';
+  el('local-retention-mode').textContent=state.local_enabled?'Đang giữ bản ghi trên máy chủ.':!state.backup_enabled?'Đang tạm dừng sao lưu; giữ file chưa xác nhận.':state.r2_enabled?'Xóa file tạm sau khi R2 xác nhận; Drive sao lưu từ R2.':state.drive_enabled?'Tải thẳng lên Google Drive, xác nhận rồi xóa file tạm.':'Chưa bật kho đám mây; giữ file chưa được sao lưu.';
   const [localMessage,localAt]=(state.local_status||"Chưa bật tự dọn video đã sao lưu trên máy chủ.").split("|");
   el("local-retention-status").textContent=localMessage+(localAt?" · "+new Date(Number(localAt)*1000).toLocaleString("vi-VN"):"");
   policy.drive_days.value=state.drive_days;
@@ -1140,7 +1140,7 @@ el('retention-form').onsubmit=async event=>{
 el('cloud-policy-form').onsubmit=async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;
  try{const response=await fetch('/api/storage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({local_days:Number(form.elements.local_days.value),drive_days:Number(form.elements.drive_days.value)})});
- if(!response.ok)throw new Error(await response.text());el('cloud-result').textContent='Đã lưu thời gian giữ video trên Google Drive. Khi tắt lưu máy chủ, file tạm được xóa sau khi R2 xác nhận; Drive sao lưu từ R2.';loadCloudSettings();}
+ if(!response.ok)throw new Error(await response.text());el('cloud-result').textContent='Đã lưu thời gian giữ video trên Google Drive. Khi tắt lưu máy chủ: ưu tiên R2 nếu bật; nếu tắt R2 thì tải thẳng lên Drive, xác nhận rồi xóa file tạm.';loadCloudSettings();}
  catch(error){el('cloud-result').textContent=error.message;}finally{button.disabled=false;}
 };
 el('r2-form').onsubmit=async event=>{

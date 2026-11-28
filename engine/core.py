@@ -153,9 +153,9 @@ def selected_mode(camera):
 def eligible_local_delete(row, policy, targets, index, modified):
     if not policy.get('backup_enabled', True):
         return False
-    r2=[target for target in targets if target[0]=='r2']
-    if not policy.get('local_enabled', True) and r2:
-        return index.confirmed(row['path'],r2)
+    primary=[target for target in targets if target[0]=='r2'] or [target for target in targets if target[0]=='drive']
+    if not policy.get('local_enabled', True):
+        return bool(primary) and index.confirmed(row['path'],primary)
     if not index.confirmed(row['path'],targets):
         return False
     staged = (not policy.get('local_enabled', True) and policy.get('local_off_since') is not None
@@ -164,15 +164,17 @@ def eligible_local_delete(row, policy, targets, index, modified):
     return staged or (seconds>0 and row['at']<time.time()-seconds)
 
 
-def remove_local_after_r2(index, row, root, policy, targets):
-    r2=targets.get('r2')
+def remove_local_after_upload(index, row, root, policy, targets):
+    primary=targets.get('r2') or targets.get('drive')
+    source='r2' if 'r2' in targets else 'drive'
     if (not policy.get('backup_enabled',True) or policy.get('local_enabled',True)
-            or not r2 or not index.confirmed(row['path'],[('r2',r2['target'])])):
+            or not primary or not index.confirmed(row['path'],[(source,primary['target'])])):
         return False
     file=root/row['path']
     if file.is_symlink() or not file.is_file() or file.stat().st_size!=row['size']:
         return False
-    file.unlink()
+    try:file.unlink()
+    except FileNotFoundError:pass  # The retention worker may have just removed the same confirmed file.
     with index.connect() as db:
         db.execute('UPDATE clips SET deleted_local=1 WHERE path=?',(row['path'],))
     return True
