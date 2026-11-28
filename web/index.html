@@ -449,10 +449,11 @@ let lastProgress = 0, progressTime = 0, retryTimer;
 const replayVideos = [player, el('player-next')], slots = new Map();
 const fmt = seconds => [Math.floor(seconds/3600),Math.floor(seconds/60)%60,Math.floor(seconds)%60].map(x=>String(x).padStart(2,'0')).join(':');
 const dayStart = date => Date.parse(date + 'T00:00:00+07:00');
+function pathCamera(path){const p=path.split('/');return p.length===3?p[2].slice(10,-4):p[2];}
 function timestamp(path) {
-  const [date,hour,,name] = path.split('/');
-  const [minute,second] = name.split('.');
-  return Date.parse(date + 'T' + hour + ':' + minute + ':' + second + 'Z');
+ const p=path.split('/');
+ if(p.length===3)return Date.parse(p[0]+'T'+p[2].slice(0,8).replaceAll('.',':')+'+07:00');
+ const [minute,second]=p[3].split('.');return Date.parse(p[0]+'T'+p[1]+':'+minute+':'+second+'Z');
 }
 function mediaUrl(path) {const source=el('recording-source').value;return (source==='local'?'/media/':'/api/cloud/media/'+source+'/')+path.split('/').map(encodeURIComponent).join('/');}
 function active() {return rows.find(row => row.path === activePath);}
@@ -639,7 +640,7 @@ function showClips(list) {
   const previous = new Map(rows.map(row => [row.path,row.duration]));
   const retained=active();
   if(retained&&!list.includes(retained.path))list=[...list,retained.path];
-  rows = [...new Set(list)].map(path => ({path,camera:path.split('/')[2],second:(timestamp(path)-start)/1000,duration:previous.get(path)||10}))
+  rows = [...new Set(list)].map(path => ({path,camera:pathCamera(path),second:(timestamp(path)-start)/1000,duration:previous.get(path)||10}))
     .filter(row => row.second>=0 && row.second<86400).sort((a,b)=>a.second-b.second||a.path.localeCompare(b.path));
   timeline.disabled = !rows.length;
   el('results').textContent = rows.length ? rows.length + ' đoạn · thanh xanh là thời gian có video' : 'Chưa có bản ghi trong ngày này.';

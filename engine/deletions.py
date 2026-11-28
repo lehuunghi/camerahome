@@ -3,6 +3,7 @@ import asyncio,datetime as dt,json,os,re,tempfile,time,uuid
 from pathlib import Path
 from aiohttp import web
 from core import destination_targets,read_json
+from paths import parse_path
 VN=dt.timezone(dt.timedelta(hours=7))
 VIDEO=re.compile(r'\d{4}-\d{2}-\d{2}/\d{2}/[A-Za-z0-9_-]{1,100}/\d{2}\.\d{2}\.mp4')
 def bounds(first,last):
@@ -12,10 +13,7 @@ def bounds(first,last):
         return dt.datetime.combine(a,dt.time(),VN).timestamp(),dt.datetime.combine(b+dt.timedelta(days=1),dt.time(),VN).timestamp()
     except (ValueError,TypeError,OverflowError):raise ValueError('Chọn ngày bắt đầu và kết thúc hợp lệ, tối đa 10 năm.')
 def path_time(path):
-    if not VIDEO.fullmatch(path):return None
-    day,hour,_,name=path.split('/')
-    try:return dt.datetime.strptime(day+' '+hour+'.'+name[:-4],'%Y-%m-%d %H.%M.%S').replace(tzinfo=dt.timezone.utc).timestamp()
-    except ValueError:return None
+    parsed=parse_path(path);return parsed[1] if parsed else None
 def selected(path,start,end):
     at=path_time(path);return at is not None and start<=at<end
 class Manager:
@@ -34,10 +32,12 @@ class Manager:
         finally:await self.svc.stop(proc)
     async def remote_paths(self,remote,start,end):
         if end<=start:return set()
-        first=dt.datetime.fromtimestamp(start,dt.timezone.utc).date();last=dt.datetime.fromtimestamp(end-.001,dt.timezone.utc).date()
+        days=set()
+        for zone in [dt.timezone.utc,VN]:
+            day=dt.datetime.fromtimestamp(start,zone).date();last=dt.datetime.fromtimestamp(end-.001,zone).date()
+            while day<=last:days.add(day.isoformat());day+=dt.timedelta(days=1)
         with tempfile.NamedTemporaryFile(mode='w',prefix='delete-filter-',dir=self.svc.DATA) as f:
-            day=first
-            while day<=last:f.write(day.isoformat()+'/**\n');day+=dt.timedelta(days=1)
+            for day in sorted(days):f.write(day+'/**\n')
             f.flush();rows=json.loads(await self.command(remote,['lsjson',remote['target'],'--recursive','--files-only','--fast-list','--no-modtime','--no-mimetype','--include-from',f.name]))
         return {row['Path'] for row in rows if isinstance(row.get('Path'),str) and selected(row['Path'],start,end)}
     async def preview(self,data):
@@ -48,7 +48,7 @@ class Manager:
         _,remotes=destination_targets(self.svc.DATA,enabled_only=False)
         if any(s!='local' and s not in remotes for s in sources):raise ValueError('Nguồn đã chọn chưa được cấu hình kết nối.')
         with self.svc.INDEX.connect() as db:known={row[0] for row in db.execute('SELECT path FROM clips') if selected(row[0],start,end)}
-        local={f.relative_to(self.svc.ROOT).as_posix() for f in self.svc.ROOT.glob('*/*/*/*.mp4') if f.is_file() and not f.is_symlink() and selected(f.relative_to(self.svc.ROOT).as_posix(),start,end)}
+        local={f.relative_to(self.svc.ROOT).as_posix() for f in self.svc.ROOT.rglob('*.mp4') if f.is_file() and not f.is_symlink() and selected(f.relative_to(self.svc.ROOT).as_posix(),start,end)}
         paths={};counts={}
         for source in sources:
             found=local if source=='local' else await self.remote_paths(remotes[source],start,end)
@@ -68,7 +68,7 @@ class Manager:
                 for source in plan['sources']:
                     paths=set(plan['paths'][source])
                     if source=='local':
-                        paths|={f.relative_to(svc.ROOT).as_posix() for f in svc.ROOT.glob('*/*/*/*.mp4') if selected(f.relative_to(svc.ROOT).as_posix(),plan['start'],plan['end'])}
+                        paths|={f.relative_to(svc.ROOT).as_posix() for f in svc.ROOT.rglob('*.mp4') if selected(f.relative_to(svc.ROOT).as_posix(),plan['start'],plan['end'])}
                         plan['counts'][source]=sum((svc.ROOT/path).is_file() for path in paths)
                     else:
                         found=await self.remote_paths(plan['remotes'][source],plan['start'],plan['end']);plan['counts'][source]=len(found);paths|=found

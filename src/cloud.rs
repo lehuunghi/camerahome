@@ -26,7 +26,7 @@ async fn r2()->Result<R2,Problem>{serde_json::from_slice(&fs::read(R2_FILE).awai
 pub(crate) async fn policy()->Policy{fs::read(POLICY).await.ok().and_then(|v|serde_json::from_slice(&v).ok()).unwrap_or_default()}
 struct Remote {config:String,target:String,env:Vec<(String,String)>}
 fn r2_remote(c:&R2)->Remote{
- Remote{config:"/dev/null".into(),target:format!("r2:{}/{}/recordings",c.bucket,c.prefix),env:vec![
+ Remote{config:"/dev/null".into(),target:format!("r2:{}/{}",c.bucket,c.prefix),env:vec![
  ("RCLONE_CONFIG_R2_TYPE".into(),"s3".into()),("RCLONE_CONFIG_R2_PROVIDER".into(),"Cloudflare".into()),
  ("RCLONE_CONFIG_R2_ACCESS_KEY_ID".into(),c.access_key.clone()),("RCLONE_CONFIG_R2_SECRET_ACCESS_KEY".into(),c.secret_key.clone()),
  ("RCLONE_CONFIG_R2_ENDPOINT".into(),format!("https://{}.r2.cloudflarestorage.com",c.account_id)),
@@ -38,7 +38,7 @@ async fn remote(source:&str)->Result<Remote,Problem>{
  "drive"=>{
  let folder=fs::read_to_string("/app-data/drive-folder").await.map_err(|_|(StatusCode::CONFLICT,"Chưa kết nối Google Drive."))?;
  if !fs::try_exists("/app-data/drive.conf").await.unwrap_or(false){return Err(error());}
- Ok(Remote{config:"/app-data/drive.conf".into(),target:format!("drive:{folder}/recordings"),env:vec![]})
+ Ok(Remote{config:"/app-data/drive.conf".into(),target:format!("drive:{folder}"),env:vec![]})
  },_=>Err(bad())}
 }
 fn command(remote:&Remote)->Command{
@@ -161,19 +161,8 @@ async fn save_r2(State(app):State<App>,headers:HeaderMap,Json(mut c):Json<R2>)->
  private("/app-data/r2-status","Đã kiểm tra kết nối R2. Đang chờ sao lưu.".as_bytes()).await?;
  Ok(StatusCode::NO_CONTENT)
 }
-pub(crate) fn clip_camera(path:&str)->Option<&str>{
- let p:Vec<_>=path.split('/').collect();
- if p.len()!=4 || !crate::valid_recording_day(p[0]) || p[1].len()!=2 || !p[1].bytes().all(|b|b.is_ascii_digit()) || !camera_id(p[2]) {return None;}
- let stem=p[3].strip_suffix(".mp4")?;
- if stem.len()!=5 || stem.as_bytes()[2]!=b'.' || !stem.bytes().enumerate().all(|(i,b)|i==2||b.is_ascii_digit()) {return None;}
- clip_time(path)?;
- Some(p[2])
-}
-fn clip_time(path:&str)->Option<i64>{
- let p:Vec<_>=path.split('/').collect();if p.len()!=4{return None;}
- let stamp=format!("{} {}.{}",p[0],p[1],p[3].strip_suffix(".mp4")?);
- chrono::NaiveDateTime::parse_from_str(&stamp,"%Y-%m-%d %H.%M.%S").ok().map(|v|v.and_utc().timestamp())
-}
+pub(crate) fn clip_camera(path:&str)->Option<&str>{crate::recording_path::parse(path).map(|clip|clip.camera)}
+pub(crate) fn clip_time(path:&str)->Option<i64>{crate::recording_path::parse(path).map(|clip|clip.at)}
 #[derive(Deserialize)]struct ClipQuery{source:String,day:String,camera:Option<String>}
 #[derive(Default,Serialize,Deserialize)]
 #[serde(default)]

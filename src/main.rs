@@ -1,6 +1,7 @@
 mod manage;
 mod camera_names;
 mod cloud;
+mod recording_path;
 mod drive;
 mod mac;
 mod accounts;
@@ -76,26 +77,19 @@ fn entries(path: &std::path::Path) -> std::io::Result<Vec<fs::DirEntry>> {
 }
 
 fn clips_for_day(root: PathBuf, filter: Selection) -> std::io::Result<Vec<String>> {
-    let mut clips = Vec::new();
-    for hour in entries(&root.join(&filter.day))? {
-        let hour_name = hour.file_name().to_string_lossy().into_owned();
-        if !hour.file_type()?.is_dir() || hour_name.len() != 2 || !hour_name.bytes().all(|c| c.is_ascii_digit()) { continue; }
-        for camera in entries(&hour.path())? {
-            let id = camera.file_name().to_string_lossy().into_owned();
-            if !camera.file_type()?.is_dir() || !camera_id(&id) || filter.camera.as_ref().is_some_and(|name| name != &id) { continue; }
-            for clip in entries(&camera.path())? {
-                let name = clip.file_name().to_string_lossy().into_owned();
-                if clip.file_type()?.is_file() && name.ends_with(".mp4") && name.bytes().all(|c| c.is_ascii_digit() || c == b'.' || matches!(c, b'm' | b'p' | b'4')) {
-                    clips.push(format!("{}/{}/{}/{}", filter.day, hour_name, id, name));
-                }
-            }
-        }
-    }
-    clips.sort_unstable_by(|a,b| {
-        let parts = |s: &str| s.split('/').nth(3).unwrap_or_default().to_owned();
-        b.get(..13).cmp(&a.get(..13)).then_with(|| parts(b).cmp(&parts(a))).then_with(|| a.cmp(b))
-    });
-    Ok(clips)
+ let mut clips=Vec::new();
+ for folder in entries(&root.join(&filter.day))?{
+  if !folder.file_type()?.is_dir(){continue;}
+  for item in entries(&folder.path())?{
+   let files=if item.file_type()?.is_dir(){entries(&item.path())?}else{vec![item]};
+   for file in files{
+    if !file.file_type()?.is_file(){continue;}
+    let path=file.path().strip_prefix(&root).unwrap().to_string_lossy().into_owned();
+    if let Some(clip)=recording_path::parse(&path){if filter.camera.as_deref().is_none_or(|id|id==clip.camera){clips.push(path);}}
+   }
+  }
+ }
+ clips.sort_unstable_by_key(|path|std::cmp::Reverse(recording_path::parse(path).map_or(0,|clip|clip.at)));Ok(clips)
 }
 
 async fn clips(State(app): State<App>, Extension(user): Extension<accounts::Principal>, Query(filter): Query<Selection>) -> Result<Json<Vec<String>>, StatusCode> {
@@ -107,7 +101,7 @@ async fn clips(State(app): State<App>, Extension(user): Extension<accounts::Prin
     tokio::task::spawn_blocking(move || {
         let mut clips = clips_for_day(app.recordings.clone(), filter)?;
         clips.retain(|path|!cloud::is_staging(&storage_policy,&app.recordings.join(path)));
-        clips.retain(|path| path.split('/').nth(2).is_some_and(|id| user.has_camera(id)));
+        clips.retain(|path| cloud::clip_camera(path).is_some_and(|id| user.has_camera(id)));
         Ok::<_, std::io::Error>(clips)
     })
         .await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?

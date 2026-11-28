@@ -417,12 +417,7 @@ fn old_recordings(root: PathBuf, before: Option<chrono::NaiveDateTime>, camera: 
         if before.is_some_and(|cutoff|date > cutoff.date()) { continue; }
         let clips = crate::clips_for_day(root.clone(), crate::Selection { day, camera: camera.clone() })?;
         for clip in clips {
-            let parts: Vec<_> = clip.split('/').collect();
-            let Some(stem) = parts[3].strip_suffix(".mp4") else { continue; };
-            let time = format!("{} {}.{}", parts[0], parts[1], stem);
-            if chrono::NaiveDateTime::parse_from_str(&time, "%Y-%m-%d %H.%M.%S").is_ok_and(|at| before.is_none_or(|cutoff|at < cutoff)) {
-                result.push(root.join(clip));
-            }
+            if crate::cloud::clip_time(&clip).and_then(|at|chrono::DateTime::from_timestamp(at,0)).is_some_and(|at|before.is_none_or(|cutoff|at.naive_utc()<cutoff)){result.push(root.join(clip));}
         }
     }
     Ok(result)
@@ -587,7 +582,7 @@ pub async fn backup_worker(app: App) {
         let Ok(_guard) = app.drive_lock.try_lock() else { continue; };
         if matches!(purge_status().await.0["state"].as_str(),Some("pending"|"running")) {continue;}
         let Ok(folder) = fs::read_to_string(DRIVE_FOLDER).await else { continue; };
-        let dest = format!("drive:{folder}/recordings");
+        let dest = format!("drive:{folder}");
         let outcome = Command::new("rclone").args(["--config", DRIVE_CONFIG, "copy"])
             .arg(&app.recordings).args([&dest, "--min-age", "1m", "--contimeout", "10s", "--timeout", "1m", "--retries", "2"])
             .kill_on_drop(true).output();

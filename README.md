@@ -121,7 +121,7 @@ Sao lưu tự chạy trong ứng dụng khoảng mỗi 5 phút. File cần hoàn
 Quản trị chỉ hỗ trợ kết nối bằng OAuth riêng. Không cần cài rclone trên máy người dùng.
 
 - OAuth riêng: bật Drive API, tạo Web application client và thêm `PUBLIC_ORIGIN/drive/callback` làm redirect URI, rồi kết nối trên website.
-- Bản sao nằm dưới `<thư mục đã chọn>/recordings/YYYY-MM-DD/HH/<camera>/MM.SS.mp4`.
+- Bản sao nằm dưới `<thư mục đã chọn>/YYYY-MM-DD/<tên camera>/HH.MM.SS--<mã camera>.mp4` (ngày và giờ Việt Nam; không có thư mục giờ hoặc `recordings`).
 
 ### R2
 

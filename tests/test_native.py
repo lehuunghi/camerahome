@@ -20,14 +20,14 @@ class NativeIndexTests(unittest.TestCase):
     def tearDown(self): self.tmp.cleanup()
 
     def test_confirmed_drive_id_is_scoped_to_target_and_excludes_pending_or_expired(self):
-        self.index.enqueue('drive','drive:folder/recordings')
-        self.assertEqual(self.index.objects('drive','drive:folder/recordings'),{})
-        self.index.complete(self.path,'drive','drive:folder/recordings',{'ID':'file_123','Hashes':{'MD5':'ABC'}})
-        obj=self.index.objects('drive','drive:folder/recordings')[self.path]
+        self.index.enqueue('drive','drive:folder')
+        self.assertEqual(self.index.objects('drive','drive:folder'),{})
+        self.index.complete(self.path,'drive','drive:folder',{'ID':'file_123','Hashes':{'MD5':'ABC'}})
+        obj=self.index.objects('drive','drive:folder')[self.path]
         self.assertEqual(obj,{'id':'file_123','size':5,'md5':'abc'})
         self.assertEqual(self.index.objects('drive','drive:other/recordings'),{})
         with self.index.connect() as db:db.execute("UPDATE copies SET state='expired'")
-        self.assertEqual(self.index.objects('drive','drive:folder/recordings'),{})
+        self.assertEqual(self.index.objects('drive','drive:folder'),{})
 
     def test_existing_database_migration_keeps_confirmed_copies(self):
         self.index.enqueue('drive','drive:folder');self.index.complete(self.path,'drive','drive:folder')
@@ -163,7 +163,7 @@ class NativeIndexTests(unittest.TestCase):
         (self.root/'drive.conf').touch();(self.root/'drive-folder').write_text('camera')
         self.assertEqual(destination_targets(self.root)[1],{})
         (self.root/'cloud-policy.json').write_text(json.dumps({'backup_enabled':True,'drive_enabled':True}))
-        self.assertEqual(destination_targets(self.root)[1]['drive']['target'],'drive:camera/recordings')
+        self.assertEqual(destination_targets(self.root)[1]['drive']['target'],'drive:camera')
 
 
 if __name__=='__main__': unittest.main()

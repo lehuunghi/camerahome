@@ -40,7 +40,7 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
         with service.INDEX.connect() as db:
             db.execute("INSERT INTO segments(path,camera,start,end,state) VALUES(?,?,?,?,?)",(str(source),'test',rows[0]['start'],rows[0]['end'],'selected'))
         await service.export_segments('test',rows)
-        files=list(service.ROOT.glob('*/*/*/*.mp4'));self.assertEqual(len(files),1)
+        files=list(service.ROOT.rglob('*.mp4'));self.assertEqual(len(files),1)
         info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(files[0])]))
         video=next(s for s in info['streams'] if s['codec_type']=='video')
         audio=next(s for s in info['streams'] if s['codec_type']=='audio')
@@ -67,7 +67,7 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
         if not segment.is_absolute():segment=listing.parent/segment
         segments=[{'path':str(segment),'start':1795860000.,'end':1795860000.+float(row[2])-float(row[1])}]
         await service.export_segments('test',segments)
-        output=next(service.ROOT.glob('*/*/*/*.mp4'))
+        output=next(service.ROOT.rglob('*.mp4'))
         info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(output)]))
         self.assertTrue(any(s['codec_type']=='audio' and s['codec_name']=='aac' for s in info['streams']))
 
@@ -77,7 +77,7 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
         file=service.ROOT/'2026-11-28/10/test/00.00.mp4';file.parent.mkdir(parents=True);file.write_bytes(content)
         path=service.INDEX.register(file,service.ROOT,'test',1795860000.,2)
         service.INDEX.enqueue('r2','r2:bucket/recordings');service.INDEX.complete(path,'r2','r2:bucket/recordings')
-        service.INDEX.enqueue('drive','drive:folder/recordings');row=service.INDEX.next_copy('drive','drive:folder/recordings')
+        service.INDEX.enqueue('drive','drive:folder');row=service.INDEX.next_copy('drive','drive:folder')
         file.unlink();calls=[];old_cloud=service.cloud
         async def fake_cloud(remote,args,source):
             calls.append((remote,args,source))
@@ -85,7 +85,7 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
             return b''
         service.cloud=fake_cloud
         try:
-            remote={'target':'drive:folder/recordings','config':'drive.conf','env':{}}
+            remote={'target':'drive:folder','config':'drive.conf','env':{}}
             targets={'r2':{'target':'r2:bucket/recordings','env':{'RCLONE_CONFIG_R2_TYPE':'s3'}},'drive':remote}
             await service.transfer('drive',row,remote,targets)
             copy=next(c for c in calls if c[1][0]=='copyto')
@@ -103,7 +103,7 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
         path=service.INDEX.register(file,service.ROOT,'test',1795860000.,2)
         (service.DATA/'cloud-policy.json').write_text(json.dumps({'backup_enabled':True,'local_enabled':False,'r2_enabled':False,'drive_enabled':True}))
         (service.DATA/'drive.conf').write_text('[drive]');(service.DATA/'drive-folder').write_text('folder')
-        target='drive:folder/recordings';service.INDEX.enqueue('drive',target);row=service.INDEX.next_copy('drive',target)
+        target='drive:folder';service.INDEX.enqueue('drive',target);row=service.INDEX.next_copy('drive',target)
         remote={'target':target,'config':'drive.conf','env':{}};calls=[];old_cloud=service.cloud;valid=False
         async def fake_cloud(remote,args,source):
             calls.append(args)

@@ -113,7 +113,13 @@ pub async fn authorize(mut request: Request, next: Next) -> Response {
     response
 }
 
+fn decode_path(path:&str)->Option<String>{
+ let bytes=path.as_bytes();let mut out=Vec::with_capacity(bytes.len());let mut at=0;
+ while at<bytes.len(){if bytes[at]==b'%' {let hex=std::str::from_utf8(bytes.get(at+1..at+3)?).ok()?;out.push(u8::from_str_radix(hex,16).ok()?);at+=3;}else{out.push(bytes[at]);at+=1;}}
+ String::from_utf8(out).ok()
+}
 fn permits(p: &Principal, method: &Method, path: &str) -> bool {
+    let Some(decoded)=decode_path(path)else{return false;};let path=decoded.as_str();
     if p.admin { return true; }
     let read = method == Method::GET || method == Method::HEAD;
     if read && matches!(path, "/" | "/api/session" | "/api/cameras") { return true; }
@@ -135,12 +141,7 @@ fn permits(p: &Principal, method: &Method, path: &str) -> bool {
         return p.access.settings && (read || method == Method::POST) && camera_id(id) && p.has_camera(id);
     }
     if let Some(relative) = path.strip_prefix("/media/") {
-        let parts: Vec<_> = relative.split('/').collect();
-        return read && p.access.recordings && parts.len()==4 && crate::valid_recording_day(parts[0])
-            && parts[1].len()==2 && parts[1].bytes().all(|c|c.is_ascii_digit())
-            && camera_id(parts[2]) && p.has_camera(parts[2])
-            && parts[3].strip_suffix(".mp4").is_some_and(|name| name.len()==5 && name.as_bytes()[2]==b'.'
-                && name.bytes().enumerate().all(|(i,c)|i==2||c.is_ascii_digit()));
+        return read && p.access.recordings && crate::cloud::clip_camera(relative).is_some_and(|id|p.has_camera(id));
     }
     false
 }
@@ -412,6 +413,10 @@ async fn save_site(State(app):State<App>,Extension(user):Extension<Principal>,he
  use super::*;
  #[test]fn cloud_replay_respects_camera_permissions(){
   let p=Principal{user:"viewer".into(),session_id:None,admin:false,access:Access{recordings:true,cameras:vec!["bep".into()],..Access::default()}};
+  assert!(permits(&p,&Method::GET,"/media/2026-11-28/Phòng ngủ/21.35.00--bep.mp4"));
+  assert!(!permits(&p,&Method::GET,"/media/2026-11-28/Bếp/21.35.00--ngu.mp4"));
+  assert!(permits(&p,&Method::GET,&format!("/media/2026-11-28/{}/21.35.00--bep.mp4","%E1%BA%BF".repeat(60))));
+  assert!(!permits(&p,&Method::GET,"/media/2026-11-28/%2e%2e/21.35.00--bep.mp4"));
   assert!(permits(&p,&Method::GET,"/api/cloud/clips"));
   assert!(permits(&p,&Method::GET,"/api/cloud/media/r2/2026-11-22/07/bep/01.02.mp4"));
   assert!(!permits(&p,&Method::GET,"/api/cloud/media/drive/2026-11-22/07/ngu/01.02.mp4"));

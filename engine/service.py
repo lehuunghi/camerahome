@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 import yaml
 from vision import MotionDetector
+from paths import recording_path,parse_path
 from core import Index, destination_targets, read_json, selected_mode, eligible_local_delete, remove_local_after_upload
 
 DATA = Path(os.getenv('DATA_DIR', '/app-data'))
@@ -152,8 +153,7 @@ async def export_segments(camera, rows):
     if not rows or paused():
         return
     async with EXPORT_LOCK:
-        first = dt.datetime.fromtimestamp(rows[0]['start'], dt.timezone.utc)
-        output = ROOT/first.strftime('%Y-%m-%d/%H')/camera/first.strftime('%M.%S.mp4')
+        output = ROOT/recording_path(rows[0]['start'],camera,DATA)
         output.parent.mkdir(parents=True, exist_ok=True)
         playlist = SPOOL/(uuid.uuid4().hex+'.concat')
         temporary = output.with_suffix('.working')
@@ -530,10 +530,12 @@ def render_go(cfg):
 
 
 async def import_archives():
-    for file in ROOT.glob('*/*/*/*.mp4'):
+    for file in ROOT.rglob('*.mp4'):
         try:
-            day,hour,camera,name=file.relative_to(ROOT).parts
-            at=dt.datetime.strptime(day+' '+hour+'.'+name[:-4],'%Y-%m-%d %H.%M.%S').replace(tzinfo=dt.timezone.utc).timestamp()
+            if file.is_symlink():continue
+            parsed=parse_path(file.relative_to(ROOT).as_posix())
+            if not parsed:continue
+            camera,at=parsed
             with INDEX.connect() as db: known=db.execute('SELECT 1 FROM clips WHERE path=?',(file.relative_to(ROOT).as_posix(),)).fetchone()
             if not known: await asyncio.to_thread(INDEX.register,file,ROOT,camera,at,0)
         except (ValueError,OSError): continue

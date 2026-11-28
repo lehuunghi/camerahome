@@ -21,18 +21,18 @@ class ScopedDeleteTests(unittest.IsolatedAsyncioTestCase):
         for path in ['../other.mp4','2020-01-01/17/../00.00.mp4','2020-99-99/12/camera/01.02.mp4']:self.assertFalse(selected(path,start,end))
         with self.assertRaises(ValueError):bounds('2020-02-01','2020-01-01')
     async def test_local_delete_preserves_other_dates_and_cloud_copies(self):
-        index=self.svc.INDEX;index.enqueue('drive','drive:folder/recordings');index.complete(self.path,'drive','drive:folder/recordings')
+        index=self.svc.INDEX;index.enqueue('drive','drive:folder');index.complete(self.path,'drive','drive:folder')
         plan=await self.manager.preview({'from':'2020-01-02','to':'2020-01-02','sources':['local']});self.assertEqual(plan['counts'],{'local':1});await self.manager.run(self.manager.plan)
-        self.assertFalse((self.svc.ROOT/self.path).exists());self.assertTrue((self.svc.ROOT/self.next).exists());self.assertTrue((self.svc.ROOT/self.before).exists());self.assertTrue(index.confirmed(self.path,[('drive','drive:folder/recordings')]));self.assertEqual(self.manager.status['state'],'done');self.assertFalse(self.svc.DELETE_ACTIVE)
+        self.assertFalse((self.svc.ROOT/self.path).exists());self.assertTrue((self.svc.ROOT/self.next).exists());self.assertTrue((self.svc.ROOT/self.before).exists());self.assertTrue(index.confirmed(self.path,[('drive','drive:folder')]));self.assertEqual(self.manager.status['state'],'done');self.assertFalse(self.svc.DELETE_ACTIVE)
     async def test_remote_delete_works_when_backup_disabled_and_never_requeues(self):
         data=self.svc.DATA;(data/'cloud-policy.json').write_text(json.dumps({'backup_enabled':False,'drive_enabled':False}));(data/'drive.conf').write_text('[drive]');(data/'drive-folder').write_text('folder')
         self.assertEqual(destination_targets(data)[1],{});self.assertIn('drive',destination_targets(data,enabled_only=False)[1]);remaining={self.path,self.next,self.before};commands=[]
         async def listing(remote,start,end):return {path for path in remaining if selected(path,start,end)}
         async def command(remote,args):
             commands.append(args);f=Path(args[args.index('--files-from')+1]);remaining.difference_update(f.read_text().splitlines());return b''
-        self.manager.remote_paths=listing;self.manager.command=command;self.svc.INDEX.enqueue('drive','drive:folder/recordings');self.svc.INDEX.complete(self.path,'drive','drive:folder/recordings')
+        self.manager.remote_paths=listing;self.manager.command=command;self.svc.INDEX.enqueue('drive','drive:folder');self.svc.INDEX.complete(self.path,'drive','drive:folder')
         await self.manager.preview({'from':'2020-01-02','to':'2020-01-02','sources':['drive']});await self.manager.run(self.manager.plan)
-        self.assertNotIn(self.path,remaining);self.assertIn(self.next,remaining);self.assertTrue((self.svc.ROOT/self.path).exists());self.assertEqual(self.manager.status['state'],'done');self.assertIn('--drive-use-trash=false',commands[0]);self.svc.INDEX.enqueue('drive','drive:folder/recordings');self.assertFalse(self.svc.INDEX.confirmed(self.path,[('drive','drive:folder/recordings')]))
+        self.assertNotIn(self.path,remaining);self.assertIn(self.next,remaining);self.assertTrue((self.svc.ROOT/self.path).exists());self.assertEqual(self.manager.status['state'],'done');self.assertIn('--drive-use-trash=false',commands[0]);self.svc.INDEX.enqueue('drive','drive:folder');self.assertFalse(self.svc.INDEX.confirmed(self.path,[('drive','drive:folder')]))
         with self.svc.INDEX.connect() as db:self.assertEqual(db.execute("SELECT state FROM copies WHERE path=? AND source='drive'",(self.path,)).fetchone()[0],'deleted')
     async def test_failed_remote_verification_is_not_reported_as_success(self):
         data=self.svc.DATA;(data/'drive.conf').write_text('[drive]');(data/'drive-folder').write_text('folder')
@@ -45,12 +45,12 @@ class ScopedDeleteTests(unittest.IsolatedAsyncioTestCase):
         (self.svc.DATA/'drive.conf').write_text('[drive]');(self.svc.DATA/'drive-folder').write_text('folder')
     async def test_local_deletion_preserves_pending_drive_when_confirmed_r2_exists(self):
         self.enable_r2();index=self.svc.INDEX
-        index.enqueue('r2','r2:bucket/home/recordings');index.complete(self.path,'r2','r2:bucket/home/recordings');index.enqueue('drive','drive:folder/recordings')
+        index.enqueue('r2','r2:bucket/home');index.complete(self.path,'r2','r2:bucket/home');index.enqueue('drive','drive:folder')
         await self.manager.preview({'from':'2020-01-02','to':'2020-01-02','sources':['local']});await self.manager.run(self.manager.plan)
-        row=index.next_copy('drive','drive:folder/recordings',r2_first='r2:bucket/home/recordings');self.assertIsNotNone(row);self.assertEqual(row['path'],self.path)
+        row=index.next_copy('drive','drive:folder',r2_first='r2:bucket/home');self.assertIsNotNone(row);self.assertEqual(row['path'],self.path)
     async def test_deleting_last_r2_original_cancels_unrecoverable_pending_drive(self):
         self.enable_r2();index=self.svc.INDEX;remaining={self.path}
-        index.enqueue('r2','r2:bucket/home/recordings');index.complete(self.path,'r2','r2:bucket/home/recordings');index.enqueue('drive','drive:folder/recordings');(self.svc.ROOT/self.path).unlink()
+        index.enqueue('r2','r2:bucket/home');index.complete(self.path,'r2','r2:bucket/home');index.enqueue('drive','drive:folder');(self.svc.ROOT/self.path).unlink()
         async def listing(remote,start,end):return set(remaining)
         async def command(remote,args):remaining.clear();return b''
         self.manager.remote_paths=listing;self.manager.command=command
