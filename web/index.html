@@ -186,6 +186,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 
 .card .camera-preview{grid-column:1;grid-row:1 / span 2}.card .camera-meta{grid-column:2;grid-row:1}.card .actions{grid-column:2;grid-row:2}.card .pipeline-status{grid-column:1 / -1;grid-row:3;margin:6px 0 2px}.card .pipeline-alert{grid-column:1 / -1;grid-row:4;margin:0}.pipeline-alert:empty{display:none}@media(max-width:680px){#cameras{grid-template-columns:1fr}.card{grid-template-columns:92px minmax(0,1fr)}.card .pipeline-item strong{font-size:.75rem}.card .pipeline-item time{font-size:.73rem}}
 .pipeline-item,.card .pipeline-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.pipeline-item-title{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0;min-height:16px}.pipeline-item-title svg{width:13px;height:13px;margin:0;flex:none}.pipeline-item strong{font-size:11px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pipeline-item time{font-size:10px;line-height:1.4}.card .pipeline-item-title{gap:3px;min-height:14px}.card .pipeline-item-title svg{width:12px;height:12px}.card .pipeline-item strong{font-size:10px}.card .pipeline-item time{font-size:9.5px}.card .pipeline-compact{gap:4px}@media(max-width:680px){.card .pipeline-item strong{font-size:10.5px}.card .pipeline-item time{font-size:10px}}
+.pipeline-head .pipeline-dot{width:8px;height:8px}.pipeline-head[data-signal="green"] .pipeline-dot{color:#148267}.pipeline-head[data-signal="yellow"] .pipeline-dot{color:#d49a12}.pipeline-head[data-signal="red"] .pipeline-dot{color:#dc2626}.card .camera-meta{grid-column:1 / -1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:10px}.card .camera-preview{grid-column:1;grid-row:2}.card .actions{grid-column:2;grid-row:2;align-self:center}.pipeline-card-head{flex:none;gap:9px}.pipeline-card-head .pipeline-toggle{padding:3px 0;font-size:10px}.card .pipeline-status{margin-top:5px}.card .pipeline-compact{grid-template-columns:.85fr 1fr .8fr 1.15fr}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -1162,12 +1163,12 @@ function compactPipelineLabel(key,step){
  return {image:'Có hình',detection:'Nhận diện',recording:step.at?'Đã ghi':'Chờ ghi',backup:step.at?'Đã sao lưu':'Chờ sao lưu'}[key];
 }
 function fillPipeline(container,state){
- const keepFocus=container.contains(document.activeElement);
+ const keepFocus=container.contains(document.activeElement)||(container.dataset.cameraHealth&&container.closest('.card').querySelector('.pipeline-head')?.contains(document.activeElement));
  container.replaceChildren();
- if(!state){container.textContent=pipelineUnavailable?'Không đọc được trạng thái ghi hình':'Đang đọc trạng thái ghi hình';return;}
+ if(!state){const meta=container.dataset.cameraHealth?container.closest('.card').querySelector('.camera-meta'):null;meta?.querySelector('.pipeline-head')?.remove();container.textContent=pipelineUnavailable?'Không đọc được trạng thái ghi hình':'Đang đọc trạng thái ghi hình';return;}
  const identity=container.dataset.cameraHealth?'card:'+container.dataset.cameraHealth:'settings:'+managing;
  const [level,message]=pipelineSummary(state),head=document.createElement('div'),overall=document.createElement('span'),dot=document.createElement('span'),toggle=document.createElement('button'),compact=document.createElement('div'),full=document.createElement('div');
- head.className='pipeline-head';head.dataset.level=level;overall.className='pipeline-overall';dot.className='pipeline-dot';dot.setAttribute('aria-hidden','true');overall.append(dot,document.createTextNode(message));
+ head.className='pipeline-head';head.dataset.level=level;overall.className='pipeline-overall';dot.className='pipeline-dot';dot.setAttribute('aria-hidden','true');overall.title=message;overall.setAttribute('role','img');overall.setAttribute('aria-label',message);overall.append(dot);head.dataset.signal=level==='ok'?'green':level==='warning'&&['image','detection','recording'].some(key=>state.steps[key].level==='warning')?'red':'yellow';
  toggle.type='button';toggle.className='pipeline-toggle';toggle.append(document.createTextNode('Chi tiết'),makeIcon('chevron'));full.className='pipeline-full';full.id='pipeline-detail-'+(++pipelinePanelId);toggle.setAttribute('aria-controls',full.id);
  const updateExpanded=()=>{const open=pipelineExpanded.has(identity);full.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};
  toggle.onclick=()=>{if(pipelineExpanded.has(identity))pipelineExpanded.delete(identity);else pipelineExpanded.add(identity);updateExpanded();};updateExpanded();head.append(overall,toggle);compact.className='pipeline-compact';
@@ -1179,7 +1180,8 @@ function fillPipeline(container,state){
   if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=({image:'Khung hình: ',detection:'Sự kiện: ',recording:'Video: ',backup:'Xác nhận: '})[key]+pipelineTime(step.at);detail.append(at);}
   row.append(title,detail);full.append(row);
  }
- container.append(head,compact,full);if(keepFocus)toggle.focus({preventScroll:true});
+ if(container.dataset.cameraHealth){const meta=container.closest('.card').querySelector('.camera-meta');meta.querySelector('.pipeline-head')?.remove();meta.append(head);head.classList.add('pipeline-card-head');}else container.append(head);
+ container.append(compact,full);if(keepFocus)toggle.focus({preventScroll:true});
 }
 
 function renderHealth(){
