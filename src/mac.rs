@@ -64,7 +64,7 @@ async fn cycle(app:&App)->Result<(),Problem> {
     let raw=fs::read(NEIGHBORS).await.map_err(|_|error())?;
     let snapshot:Value=serde_json::from_slice(&raw).map_err(|_|error())?;
     let age=chrono::Utc::now().timestamp()-snapshot["at"].as_i64().unwrap_or(0);
-    if !(0..120).contains(&age) {return Ok(());}
+    if !(0..30).contains(&age) || snapshot["verified_rtsp"]!=true {return Ok(());}
     let neighbors=snapshot["neighbors"].as_object().ok_or_else(error)?;
     let mut by_mac:HashMap<String,Vec<String>>=HashMap::new();
     for (ip,mac) in neighbors {
@@ -99,6 +99,10 @@ async fn cycle(app:&App)->Result<(),Problem> {
         };
         let ip=&ips[0];
         if ip==&old_ip {identities[&id]["status"]=json!("Đã nhận diện MAC · IP hiện tại đúng.");continue;}
+        // Do not move a camera that still produces fresh frames based on a neighbor hint.
+        if stats["cameras"][&id]["camera_fps"].as_f64().unwrap_or(0.0)>0.0 {
+            identities[&id]["status"]=json!("Camera vẫn nhận hình; giữ IP đang hoạt động.");continue;
+        }
         let target=format!("{ip}:554");
         if !matches!(time::timeout(Duration::from_secs(2),tokio::net::TcpStream::connect(&target)).await,Ok(Ok(_))) {
             identities[&id]["status"]=json!("Tìm thấy IP mới nhưng cổng RTSP chưa sẵn sàng.");continue;
@@ -124,7 +128,7 @@ async fn cycle(app:&App)->Result<(),Problem> {
     Ok(())
 }
 pub(crate) async fn worker(app:App) {
-    let mut tick=time::interval(Duration::from_secs(30));
+    let mut tick=time::interval(Duration::from_secs(5));
     tick.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
     loop {tick.tick().await;if cycle(&app).await.is_err(){eprintln!("MAC discovery: waiting for LAN snapshot or camera service");}}
 }
@@ -142,3 +146,4 @@ mod tests {
         assert!(!allowed_ip("8.8.8.8"));assert!(!allowed_ip("192.168.88.255"));
     }
 }
+

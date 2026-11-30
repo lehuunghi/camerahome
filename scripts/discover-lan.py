@@ -10,15 +10,16 @@ def snapshot(subnet):
     if not route or route[0].get('gateway'):return {'at':int(time.time()),'neighbors':{},'status':'Mạng có router/VPN: không học được MAC qua lớp định tuyến.'}
     def probe(ip):
         try:
-            with socket.create_connection((str(ip),554),timeout=.25):pass
-        except OSError:pass
-    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as pool:list(pool.map(probe,network.hosts()))
+            with socket.create_connection((str(ip),554),timeout=.25):return str(ip)
+        except OSError:return None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as pool:
+        reachable=set(filter(None,pool.map(probe,network.hosts())))
     neighbors={}
     for row in json.loads(subprocess.check_output(['ip','-j','neigh','show'],text=True)):
         try:address=ipaddress.ip_address(row.get('dst',''))
         except ValueError:continue
-        if address in network and row.get('lladdr') and not set(row.get('state',[]))&{'FAILED','INCOMPLETE'}:neighbors[str(address)]=row['lladdr'].lower()
-    return {'at':int(time.time()),'neighbors':neighbors}
+        if str(address) in reachable and address in network and row.get('lladdr') and not set(row.get('state',[]))&{'FAILED','INCOMPLETE'}:neighbors[str(address)]=row['lladdr'].lower()
+    return {'at':int(time.time()),'neighbors':neighbors,'verified_rtsp':True}
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--subnet',default='192.168.88');args=p.parse_args();os.umask(0o077)
     dest=Path('/opt/camerahome-data/lan-neighbors.json');value=snapshot(args.subnet);temp=dest.with_suffix('.new');temp.write_text(json.dumps(value));temp.chmod(0o600);temp.replace(dest)
