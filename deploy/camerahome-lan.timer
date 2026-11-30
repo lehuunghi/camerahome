@@ -1,8 +1,8 @@
 [Unit]
-Description=Discover camera LAN addresses every minute
+Description=Refresh CameraHome LAN discovery
 [Timer]
-OnBootSec=30s
-OnUnitInactiveSec=60s
+OnBootSec=30
+OnUnitActiveSec=60
 Unit=camerahome-lan.service
 [Install]
 WantedBy=timers.target

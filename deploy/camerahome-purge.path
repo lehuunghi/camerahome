@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch for CameraHome admin recording cleanup request
+Description=Watch confirmed CameraHome local purge requests
 [Path]
 PathExists=/opt/camerahome-data/purge-request.json
 Unit=camerahome-purge.service

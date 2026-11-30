@@ -16,15 +16,15 @@ Files are indexed only after atomic MP4 finalization. Each destination has its o
 
 Retention never removes an unconfirmed local original. Local off stages are hidden from local playback and removed immediately after R2 confirms; the retention sweep also removes previously confirmed R2 originals. If only Drive is enabled, its confirmation is required. R2 retains the original until the enabled Drive backup succeeds, including across local deletion and restarts. R2 expiry waits for the active Drive copy. Offline/full/expired credentials preserve pending clips. Switches take effect during uploads within roughly a second. Admin sees safe queue counts and model health. Legacy cloud catalogs remain readable.
 
-## Migration
+## Install and update
 
-Build and test the Rust web image first. Run `bash deploy/native-install.sh` on the existing host. It saves host-only migration backups and pins the pulled go2rtc digest in ignored deploy/.env. It downloads the official Google YAMNet TFLite model when no local model is present; no Frigate service is started. Original archives and Frigate database are preserved. Existing backup switches are preserved. Configure R2 and Google Drive in the authenticated administration page before enabling those destinations.
+Use the repository-root `install.sh` for a fresh Ubuntu/Debian deployment and `update.sh` for an installed host. The installer prepares private state, admin authentication, models, both application images, go2rtc and host systemd tasks. Configure the generated aaPanel proxy/HTTPS once, then connect Drive/R2 and add cameras on the website. See [Vietnamese installation and usage guide](../docs/CAI-DAT-VA-SU-DUNG.md).
 
-The old clip timer is disabled. Existing per-camera cleanup and confirmed global purge remain available. The native global purge stops the engine before deleting local recordings and spool, cancels unfinished local backup jobs, and preserves confirmed cloud-copy indexes.
+`deploy/native-install.sh` is retained only for historical migration work on the original Frigate host; it is not a fresh installer. Host paths under `/opt/frigate/` are compatibility paths, not a Frigate runtime dependency.
 
-Rollback: stop native engine/go2rtc; restore the saved host compose/config and recreate the old services using their installed images; enable the old clips timer. No migration backup contains public repository files or credentials.
+Upgrade backups under app-data contain private configuration, credentials and the SQLite index. Never publish them. Video data is not copied into an upgrade backup. Retained pre-upgrade image tags and the saved source commit permit a manual rollback; do not restore an old database over active recording without stopping the engine and reviewing newer copies.
 
-Tests: `python -m unittest discover -s tests -v`; inside engine image, `python -m unittest discover -s /tests -v`. Rust tests remain `cargo test --release`.
+Tests inside the native image need mounts for `/tests`, `/web` and `/deploy`; see the root README for the complete command. Rust tests run during web-image build.
 
 ## Independent retention settings
 

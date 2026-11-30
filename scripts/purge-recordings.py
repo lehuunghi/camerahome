@@ -53,7 +53,9 @@ def main():
     native=(DATA/"native-enabled").exists()
     try:
         timer_active=subprocess.run(["systemctl","is-active","--quiet","camerahome-clips.timer"]).returncode==0
-        run("systemctl","stop","camerahome-clips.timer","camerahome-clips.service")
+        for unit in ("camerahome-clips.timer","camerahome-clips.service"):
+            loaded=subprocess.run(["systemctl","show",unit,"--property=LoadState","--value"],capture_output=True,text=True).stdout.strip()
+            if loaded and loaded!="not-found":run("systemctl","stop",unit)
         if native:
             run("docker","compose","-p","camerahome","-f","/opt/camerahome/deploy/native.compose.yaml","stop","engine")
         else:

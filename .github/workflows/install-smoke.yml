@@ -1,0 +1,57 @@
+name: CameraHome install and tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fresh-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Syntax and UI tests
+        run: |
+          bash -n install.sh bootstrap.sh update.sh
+          python3 -m compileall -q deploy scripts engine
+          python3 -m unittest discover -s tests -p test_installer.py -v
+          node --test tests/test_replay.cjs tests/test_fullscreen.cjs
+      - name: Install all services into a clean host layout
+        run: |
+          sudo mkdir -p /opt/camerahome
+          sudo cp -a . /opt/camerahome/
+          printf '%s\n' 'test-only-camera-password' | sudo bash /opt/camerahome/install.sh --domain camera.example.test --subnet 192.168.88 --no-model --password-stdin
+      - name: Full engine tests
+        working-directory: /opt/camerahome
+        run: |
+          sudo docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps \
+            -v /opt/camerahome/tests:/tests:ro -v /opt/camerahome/web:/web:ro -v /opt/camerahome/deploy:/deploy:ro \
+            engine python -m unittest discover -s /tests -v
+      - name: Verify admin login and private upstream
+        run: |
+          sudo python3 - <<'PY'
+          import json,urllib.request,urllib.error
+          from pathlib import Path
+          token=Path('/opt/camerahome-auth/proxy-token').read_text().strip()
+          request=urllib.request.Request('http://127.0.0.1:8180/api/login',data=json.dumps({'user':'admin','password':'test-only-camera-password'}).encode(),headers={'X-CameraHome-Proxy':token,'Origin':'https://camera.example.test','Content-Type':'application/json'})
+          with urllib.request.urlopen(request,timeout=10) as response:
+              assert response.status==200
+              assert 'Secure' in response.headers.get('Set-Cookie','')
+          try:urllib.request.urlopen('http://127.0.0.1:8180/api/cameras',timeout=5)
+          except urllib.error.HTTPError as error:assert error.code==401
+          else:raise AssertionError('Untrusted requests must not reach cameras')
+          print('Login and upstream authentication verified')
+          PY
+      - name: Collect safe service diagnostics on failure
+        if: failure()
+        run: |
+          cd /opt/camerahome
+          sudo docker compose -p camerahome -f deploy/native.compose.yaml ps
+          sudo docker compose -p camerahome -f deploy/native.compose.yaml logs --tail=60

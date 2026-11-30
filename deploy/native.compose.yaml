@@ -22,15 +22,16 @@ services:
     stop_grace_period: 30s
     logging: {driver: json-file, options: {max-size: 5m, max-file: '2'}}
   camerahome:
+    build: {context: '..', dockerfile: Dockerfile}
     image: camerahome-camerahome:latest
     restart: unless-stopped
-    ports: ['127.0.0.1:8180:8080']
+    ports: ['127.0.0.1:${CAMERAHOME_PORT:-8180}:8080']
     environment:
       FRIGATE_URL: http://engine:5000
       GO2RTC_URL: http://go2rtc:1984
       STORAGE_WORKER: engine
-      PUBLIC_ORIGIN: https://camera.nghi.org
-      CAMERA_SUBNET: 192.168.88
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://camera.nghi.org}
+      CAMERA_SUBNET: ${CAMERA_SUBNET:-192.168.88}
     volumes:
       - /opt/frigate/storage/camerahome-clips:/recordings
       - /opt/frigate/backup-status:/backup-status:ro

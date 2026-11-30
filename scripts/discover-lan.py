@@ -1,27 +1,24 @@
 #!/usr/bin/env python3
-"""Collect directly connected camera LAN identities; never scan routed networks."""
-import concurrent.futures, ipaddress, json, os, socket, subprocess, time
+"""Populate a private IP->MAC snapshot on the host's directly attached camera LAN."""
+import argparse,concurrent.futures,ipaddress,json,os,socket,subprocess,time
 from pathlib import Path
-def collect(subnet="192.168.88", destination="/opt/camerahome-data/lan-neighbors.json"):
-    network=ipaddress.IPv4Network(subnet+".0/24")
-    if not network.is_private: raise ValueError("Private camera LAN required")
-    route=json.loads(subprocess.check_output(["ip","-j","route","get",str(network.network_address+1)],timeout=5))[0]
-    if route.get("gateway") or not route.get("dev"): raise ValueError("Camera LAN must be directly connected")
+
+def snapshot(subnet):
+    network=ipaddress.ip_network(subnet+'.0/24',strict=True)
+    if not network.is_private:raise ValueError('Chỉ dò mạng IPv4 riêng /24.')
+    route=json.loads(subprocess.check_output(['ip','-j','route','get',str(network.network_address+1)],text=True))
+    if not route or route[0].get('gateway'):return {'at':int(time.time()),'neighbors':{},'status':'Mạng có router/VPN: không học được MAC qua lớp định tuyến.'}
     def probe(ip):
         try:
-            with socket.create_connection((str(ip),554),timeout=.6): return str(ip)
-        except OSError: return None
-    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
-        active=set(filter(None,pool.map(probe,network.hosts())))
+            with socket.create_connection((str(ip),554),timeout=.25):pass
+        except OSError:pass
+    with concurrent.futures.ThreadPoolExecutor(max_workers=32) as pool:list(pool.map(probe,network.hosts()))
     neighbors={}
-    for item in json.loads(subprocess.check_output(["ip","-j","neigh","show","dev",route["dev"]],timeout=5)):
-        if item.get("dst") in active and item.get("lladdr"):
-            neighbors[item["dst"]]=item["lladdr"].lower()
-    path=Path(destination)
-    temp=path.with_suffix(".new")
-    temp.write_text(json.dumps({"at":int(time.time()),"neighbors":neighbors}))
-    os.chmod(temp,0o600)
-    os.replace(temp,path)
-    print("LAN discovery: %s RTSP device(s)"%len(neighbors))
-if __name__=="__main__":
-    collect(os.environ.get("CAMERA_SUBNET","192.168.88"),os.environ.get("LAN_SNAPSHOT","/opt/camerahome-data/lan-neighbors.json"))
+    for row in json.loads(subprocess.check_output(['ip','-j','neigh','show'],text=True)):
+        try:address=ipaddress.ip_address(row.get('dst',''))
+        except ValueError:continue
+        if address in network and row.get('lladdr') and not set(row.get('state',[]))&{'FAILED','INCOMPLETE'}:neighbors[str(address)]=row['lladdr'].lower()
+    return {'at':int(time.time()),'neighbors':neighbors}
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--subnet',default='192.168.88');args=p.parse_args();os.umask(0o077)
+    dest=Path('/opt/camerahome-data/lan-neighbors.json');value=snapshot(args.subnet);temp=dest.with_suffix('.new');temp.write_text(json.dumps(value));temp.chmod(0o600);temp.replace(dest)

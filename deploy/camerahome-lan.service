@@ -1,13 +1,9 @@
 [Unit]
-Description=CameraHome local LAN identity discovery
+Description=CameraHome LAN MAC discovery
 After=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /opt/camerahome/scripts/discover-lan.py
-Environment=CAMERA_SUBNET=192.168.88
+EnvironmentFile=/opt/camerahome/deploy/.env
+ExecStart=/usr/bin/python3 /opt/camerahome/scripts/discover-lan.py --subnet ${CAMERA_SUBNET}
 TimeoutStartSec=45
-Nice=10
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/opt/camerahome-data
+UMask=0077
