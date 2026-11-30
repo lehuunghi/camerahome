@@ -218,6 +218,7 @@ async def capture(camera):
 async def supervise(camera, worker):
     delay = 2
     while True:
+        started=time.monotonic()
         try:
             if worker == capture and not can_record():
                 STATUS[camera]['record_status'] = 'paused'
@@ -228,6 +229,7 @@ async def supervise(camera, worker):
             raise
         except Exception:
             STATUS[camera][worker.__name__+'_error'] = int(time.time())
+        if time.monotonic()-started>=30: delay=2
         await asyncio.sleep(delay)
         delay = min(30, delay*2)
 
@@ -297,6 +299,11 @@ def cloud_command(remote, args):
 
 
 class CloudError(RuntimeError):pass
+class NetworkCloudError(CloudError):pass
+
+def network_cloud_failure(stderr):
+    text=stderr.decode(errors="replace").lower()
+    return any(term in text for term in ("no such host","temporary failure in name resolution","network is unreachable","connection refused","connection reset","connection timed out","i/o timeout","tls handshake timeout","context deadline exceeded","unexpected eof"))
 
 def safe_cloud_error(stderr):
     text=stderr.decode(errors='replace').lower()
@@ -306,7 +313,7 @@ def safe_cloud_error(stderr):
     if any(x in text for x in ['invalid_grant','invalid_client']):return 'Cần kết nối lại Google Drive.'
     return 'Kho lưu trữ chưa xác nhận tác vụ; sẽ tự thử lại.'
 
-async def cloud(remote,args,source):
+async def cloud(remote,args,source,timeout=300):
     proc=await asyncio.create_subprocess_exec(*cloud_command(remote,args),env={**os.environ,**remote['env']},
                                              stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
     work=asyncio.create_task(proc.communicate())
@@ -315,10 +322,15 @@ async def cloud(remote,args,source):
         while not work.done():
             await asyncio.sleep(.5)
             _,targets=destination_targets(DATA)
-            if paused() or source not in targets or targets[source]['target']!=remote['target'] or time.monotonic()-started>300:
-                raise RuntimeError('backup paused or timed out')
+            if paused() or source not in targets or targets[source]['target']!=remote['target']:
+                raise RuntimeError('backup paused')
+            if time.monotonic()-started>timeout:
+                raise NetworkCloudError('Mất kết nối kho lưu trữ; tự thử lại khi kết nối phục hồi.')
         result,stderr=await work
-        if proc.returncode: raise CloudError(safe_cloud_error(stderr))
+        if proc.returncode:
+            if network_cloud_failure(stderr):
+                raise NetworkCloudError('Mất kết nối kho lưu trữ; tự thử lại khi kết nối phục hồi.')
+            raise CloudError(safe_cloud_error(stderr))
         return result
     finally:
         await stop(proc)
@@ -363,6 +375,25 @@ async def transfer(source,row,remote,targets):
                  if 'r2' in current and INDEX.confirmed(row['path'],[('r2',current['r2']['target'])]) else 'Google Drive đã xác nhận; đã xóa video tạm trên máy chủ.')
         (DATA/'local-retention-status').write_text(f'{message}|{int(time.time())}')
 
+
+
+async def recover_backup(source):
+    """Probe the actual destination, not the browser's online flag or a public ping."""
+    while True:
+        try:
+            _,targets=destination_targets(DATA)
+            remote=targets.get(source)
+            if remote and not paused() and INDEX.retry_disconnected(source,remote['target'],probe_only=True):
+                await cloud(remote,['lsjson',remote['target'],'--stat'],source,timeout=8)
+                # Recheck settings after the network await. Never revive a disabled target.
+                _,current=destination_targets(DATA)
+                if not paused() and source in current and current[source]['target']==remote['target']:
+                    INDEX.retry_disconnected(source,remote['target'])
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass  # Keep originals and existing retry deadlines until the probe succeeds.
+        await asyncio.sleep(10)
 
 
 async def uploader(source):
@@ -579,7 +610,7 @@ async def startup(app):
     try: CryModel();MODEL_OK=True
     except Exception: print('cry model unavailable; cry health is not ready',flush=True)
     await restart_cameras(config())
-    app['workers']=[asyncio.create_task(f()) for f in [collect,retention,import_archives]]+[asyncio.create_task(uploader(s)) for s in ['r2','drive','drive']]
+    app['workers']=[asyncio.create_task(recover_backup(s)) for s in ['r2','drive']]+[asyncio.create_task(f()) for f in [collect,retention,import_archives]]+[asyncio.create_task(uploader(s)) for s in ['r2','drive','drive']]
 
 
 async def cleanup(app):

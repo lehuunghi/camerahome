@@ -97,6 +97,14 @@ class Index:
             db.execute("UPDATE copies SET state='error',attempts=?,retry=?,error=? WHERE path=? AND source=? AND target=?",
                        (attempts+1, time.time()+delay, message, path, source, target))
 
+    def retry_disconnected(self, source, target, probe_only=False):
+        """Wake only network failures for this destination; never steal active work."""
+        with self.connect() as db:
+            where="source=? AND target=? AND state='error' AND error LIKE 'Mất kết nối kho lưu trữ;%'"
+            if probe_only:
+                return db.execute("SELECT 1 FROM copies WHERE "+where+" LIMIT 1",(source,target)).fetchone() is not None
+            return db.execute("UPDATE copies SET state='pending',retry=0 WHERE "+where,(source,target)).rowcount
+
     def deleted(self,path,source,target):
         with self.connect() as db:
             return db.execute("SELECT 1 FROM copies WHERE path=? AND source=? AND target=? AND state='deleted'",(path,source,target)).fetchone() is not None

@@ -19,6 +19,30 @@ class NativeIndexTests(unittest.TestCase):
 
     def tearDown(self): self.tmp.cleanup()
 
+    def test_network_recovery_wakes_only_failed_destination_and_preserves_original(self):
+        for target in ('drive:folder','drive:other'):
+            self.index.enqueue('drive',target)
+            self.index.fail(self.path,'drive',target,8,'Mất kết nối kho lưu trữ; tự thử lại.')
+        self.assertIsNone(self.index.next_copy('drive','drive:folder'))
+        self.assertTrue(self.index.retry_disconnected('drive','drive:folder',probe_only=True))
+        self.assertEqual(self.index.retry_disconnected('drive','drive:folder'),1)
+        row=self.index.next_copy('drive','drive:folder')
+        self.assertEqual(row['path'],self.path)
+        self.assertIsNone(self.index.next_copy('drive','drive:folder'))
+        self.assertEqual(self.index.retry_disconnected('drive','drive:folder'),0)
+        self.assertIsNone(self.index.next_copy('drive','drive:other'))
+        self.assertTrue(self.file.exists())
+        self.assertFalse(self.index.confirmed(self.path,[('drive','drive:folder')]))
+
+    def test_network_recovery_does_not_override_quota_or_auth_backoff(self):
+        self.index.enqueue('drive','drive:folder')
+        for message in ('Cần kết nối lại Google Drive.','Google Drive đã hết dung lượng.',
+                        'Google Drive đang giới hạn API; hệ thống sẽ tự chờ và thử lại.'):
+            self.index.fail(self.path,'drive','drive:folder',8,message)
+            self.assertFalse(self.index.retry_disconnected('drive','drive:folder',probe_only=True))
+            self.assertEqual(self.index.retry_disconnected('drive','drive:folder'),0)
+            self.assertIsNone(self.index.next_copy('drive','drive:folder'))
+
     def test_confirmed_drive_id_is_scoped_to_target_and_excludes_pending_or_expired(self):
         self.index.enqueue('drive','drive:folder')
         self.assertEqual(self.index.objects('drive','drive:folder'),{})
