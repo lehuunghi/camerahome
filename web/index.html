@@ -442,7 +442,7 @@ async function cameras() {
         if (!allowed(permission)) continue;
         const button = document.createElement('button'); setIcon(button,glyph,label+' · '+cameraName(item.id)); button.onclick = run; actions.append(button);
       }
-      title.title=cameraName(item.id);row.append(title,actions);card.append(row);return card;
+      const pipeline=document.createElement('div');pipeline.className='pipeline-status';pipeline.dataset.cameraHealth=item.id;title.title=cameraName(item.id);row.append(title,actions);card.append(row,pipeline);return card;
     }));
     renderHealth();
     return list;
@@ -1181,7 +1181,8 @@ function fillPipeline(container,state){
   if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=({image:'Khung hình: ',detection:'Sự kiện: ',recording:'Video: ',backup:'Xác nhận: '})[key]+pipelineTime(step.at);detail.append(at);}
   row.append(title,detail);full.append(row);
  }
- if(container.dataset.cameraHealth){const meta=container.closest('.card').querySelector('.camera-meta');meta.querySelector('.pipeline-head')?.remove();meta.append(head);head.classList.add('pipeline-card-head');}else container.append(head);
+ if(container.dataset.cameraHealth){container.append(compact);return;}
+ container.append(head);
  container.append(compact,full);if(keepFocus)toggle.focus({preventScroll:true});
 }
 
