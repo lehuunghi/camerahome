@@ -1,5 +1,4 @@
 mod manage;
-mod talk;
 mod camera_names;
 mod cloud;
 mod recording_path;

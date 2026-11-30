@@ -21,8 +21,6 @@ pub struct Access {
     pub live: bool,
     pub recordings: bool,
     pub ptz: bool,
-    #[serde(default)]
-    pub talk: bool,
     pub settings: bool,
 }
 
@@ -139,10 +137,6 @@ fn permits(p: &Principal, method: &Method, path: &str) -> bool {
             return allowed && camera_id(id) && p.has_camera(id);
         }
     }
-    if let Some(id)=path.strip_prefix("/api/talk/") {
-        let id=id.strip_suffix("/stream").unwrap_or(id);
-        return read && p.access.live && p.access.talk && camera_id(id) && p.has_camera(id);
-    }
     if path=="/api/health" {return read && (p.access.live || p.access.recordings || p.access.settings);}
     if let Some(id)=path.strip_prefix("/api/cameras/").and_then(|v|v.strip_suffix("/onvif/check")){return method==Method::POST && p.access.settings && camera_id(id) && p.has_camera(id);}
     if let Some(id) = path.strip_prefix("/api/cameras/").and_then(|v| v.strip_suffix("/settings")) {
@@ -160,14 +154,6 @@ pub async fn still_allowed_live(principal: &Principal, id: &str) -> bool {
     }
     principal.admin || directory().await.is_ok_and(|accounts| accounts.get(&principal.user)
         .is_some_and(|account| account.enabled && account.access.live && account.access.cameras.iter().any(|camera| camera == id)))
-}
-
-pub async fn still_allowed_talk(principal:&Principal,id:&str)->bool {
-    if let Some(sid)=&principal.session_id {
-        if session_user(sid).await.as_deref()!=Some(principal.user.as_str()){return false;}
-    }
-    principal.admin || directory().await.is_ok_and(|accounts| accounts.get(&principal.user)
-        .is_some_and(|account|account.enabled && account.access.live && account.access.talk && account.access.cameras.iter().any(|camera|camera==id)))
 }
 
 async fn session(Extension(user): Extension<Principal>) -> Json<Value> {
@@ -427,15 +413,6 @@ async fn save_site(State(app):State<App>,Extension(user):Extension<Principal>,he
 
 #[cfg(test)]mod cloud_permission_tests {
  use super::*;
- #[test]fn microphone_access_requires_explicit_permission_and_camera_scope(){
-  let mut p=Principal{user:"viewer".into(),session_id:None,admin:false,access:Access{live:true,cameras:vec!["bep".into()],..Access::default()}};
-  assert!(!permits(&p,&Method::GET,"/api/talk/bep/stream"));
-  p.access.talk=true;
-  assert!(permits(&p,&Method::GET,"/api/talk/bep"));assert!(permits(&p,&Method::GET,"/api/talk/bep/stream"));
-  assert!(!permits(&p,&Method::GET,"/api/talk/ngu/stream"));assert!(!permits(&p,&Method::POST,"/api/cameras/bep/talk/config"));
-  p.access.live=false;assert!(!permits(&p,&Method::GET,"/api/talk/bep/stream"));
-  let old:Access=serde_json::from_value(json!({"cameras":[],"live":true,"recordings":false,"ptz":false,"settings":false})).unwrap();assert!(!old.talk);
- }
  #[test]fn diagnostics_are_scoped_and_checks_require_camera_settings(){
   let mut p=Principal{user:"viewer".into(),session_id:None,admin:false,access:Access{live:true,cameras:vec!["bep".into()],..Access::default()}};
   assert!(permits(&p,&Method::GET,"/api/health"));

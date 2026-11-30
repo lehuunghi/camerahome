@@ -52,10 +52,10 @@ fn allowed_ip(ip:&str)->bool {
     let [a,b,c,d]=ip.octets();
     format!("{a}.{b}.{c}")==std::env::var("CAMERA_SUBNET").unwrap_or_else(|_|"192.168.88".into()) && (1..255).contains(&d)
 }
-pub(crate) fn replace_host(source:&str,ip:&str)->Option<String> {
+fn replace_host(source:&str,ip:&str)->Option<String> {
     // Replace only the host, preserving credentials and URL options byte for byte.
     let start=source.find("://")?+3;
-    let end=source[start..].find(['/', '?', '#']).map(|i|start+i).unwrap_or(source.len());
+    let end=start+source[start..].find('/')?;
     let auth=source[start..end].rfind('@').map(|i|start+i+1).unwrap_or(start);
     let port=source[auth..end].find(':').map(|i|auth+i).unwrap_or(end);
     Some(format!("{}{}{}",&source[..auth],ip,&source[port..]))
@@ -108,12 +108,12 @@ async fn cycle(app:&App)->Result<(),Problem> {
             identities[&id]["status"]=json!("Tìm thấy IP mới nhưng cổng RTSP chưa sẵn sàng.");continue;
         }
         let streams=config["go2rtc"]["streams"].as_object_mut().ok_or_else(error)?;
-        for name in [id.clone(),format!("{id}__compact"),format!("{id}__talk")] {
+        for name in [id.clone(),format!("{id}__compact")] {
             if let Some(stream)=streams.get_mut(&name) {
                 if let Some(url)=stream.as_str().and_then(|s|replace_host(s,ip)){*stream=json!(url);}
                 else if let Some(items)=stream.as_array_mut() {
                     for item in items {
-                        if let Some(url)=item.as_str().filter(|s|s.starts_with("rtsp://") || s.starts_with("tapo://")).and_then(|s|replace_host(s,ip)){*item=json!(url);}
+                        if let Some(url)=item.as_str().filter(|s|s.starts_with("rtsp://")).and_then(|s|replace_host(s,ip)){*item=json!(url);}
                     }
                 }
             }
@@ -140,9 +140,6 @@ mod tests {
         assert!(validate(Some("ff:ff:ff:ff:ff:ff")).is_err());
         assert!(validate(Some("00:00:00:00:00:00")).is_err());
         assert!(validate(Some("aa:bb:cc")).is_err());
-    }
-    #[test] fn talk_hosts_without_paths_preserve_hash_and_options() {
-        assert_eq!(replace_host("tapo://admin:ABC@192.168.88.9#media=audio","192.168.88.19").unwrap(),"tapo://admin:ABC@192.168.88.19#media=audio");
     }
     #[test] fn changes_only_host() {
         assert_eq!(replace_host("rtsp://a:p%40x@192.168.88.9:554/stream1#x","192.168.88.19").unwrap(),"rtsp://a:p%40x@192.168.88.19:554/stream1#x");
