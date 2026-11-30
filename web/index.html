@@ -181,6 +181,8 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 #replay-frame.expanded-video #playback-state{font-size:11px;line-height:1.3;color:#ccc;margin:3px 0 0}#playback-state:empty{display:none}
 #replay-frame.expanded-video.controls-hidden #replay-controls{opacity:0;visibility:hidden;pointer-events:none}@media(prefers-reduced-motion:reduce){#replay-frame.expanded-video #replay-controls{transition:none}}
 @media(orientation:portrait){#replay-frame.expanded-video.rotate-landscape .fullscreen-surface{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}}
+
+.pipeline-status{display:grid;gap:7px;margin:12px 0;font-size:.78rem;line-height:1.45}.pipeline-step{display:grid;grid-template-columns:112px 1fr;gap:8px}.pipeline-step strong{font-weight:600}.pipeline-step[data-level="warning"]{color:#b45309}.pipeline-step[data-level="ok"] strong{color:#148267}.pipeline-alert{color:#b45309;font-size:.83rem;margin:8px 0}.onvif-status{font-size:.85rem;line-height:1.6;color:var(--muted)}.card .pipeline-step{grid-template-columns:94px 1fr}.pipeline-step time{display:block;color:var(--muted);font-size:.75rem}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -227,7 +229,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <label>Chất lượng bản ghi <select name="recordingQuality"><option value="hd">HD / độ nét gốc (luồng chính)</option></select></label>
 <button class="accent" type="submit">Lưu thay đổi</button>
 </form><p class="notice">Tiếng khóc cần camera có micro. Chế độ kết hợp kích hoạt khi có chuyển động hoặc mô hình nhận diện tiếng trẻ khóc. Chọn HD để ghi luồng chính ở độ nét gốc, gồm 1080p nếu camera hỗ trợ. Bản ghi giữ độ phân giải và được sao lưu nguyên file lên Drive/R2.</p>
-<div class="tool-group"><button id="settings-reconnect" type="button" hidden>Kết nối lại</button><button id="settings-delete" type="button" hidden>Xóa camera</button></div><p id="settings-result" role="status"></p></section><section class="panel" id="add"><h2>Thêm camera Tapo</h2><p class="notice">Camera cần ở mạng 192.168.88.x và hỗ trợ RTSP. Dùng Camera Account được tạo trong cài đặt nâng cao của app Tapo.</p>
+<div class="tool-group"><button id="settings-reconnect" type="button" hidden>Kết nối lại</button><button id="settings-delete" type="button" hidden>Xóa camera</button></div><p id="settings-result" role="status"></p><h3>Tình trạng ghi hình</h3><div id="settings-health" class="pipeline-status" aria-live="polite"></div><p id="settings-health-alert" class="pipeline-alert" role="status"></p><h3>Sự kiện từ camera · ONVIF</h3><p id="onvif-status" class="onvif-status" role="status">Chưa kiểm tra</p><button id="onvif-check" type="button">Kiểm tra lại ONVIF</button><p class="notice">Chỉ kiểm tra, chưa dùng ONVIF để kích hoạt ghi. “Đang lắng nghe” chưa chứng minh camera có gửi chuyển động. Đi qua camera để xác nhận. Khi thử sáng/hồng ngoại/đi chậm, kiểm tra đủ: sự kiện mới → video mới → Drive/R2 đã xác nhận. Thử mất mạng bằng cách ngắt riêng camera rồi kết nối lại; không ngắt máy chủ.</p></section><section class="panel" id="add"><h2>Thêm camera Tapo</h2><p class="notice">Camera cần ở mạng 192.168.88.x và hỗ trợ RTSP. Dùng Camera Account được tạo trong cài đặt nâng cao của app Tapo.</p>
 <form id="camera-form">
 <label>Tên hiển thị <input name="name" maxlength="60" placeholder="Ví dụ: Phòng em bé"></label>
 <label>Mã camera <input name="id" placeholder="tapo_88_9" pattern="[A-Za-z0-9_\-]{1,48}" required maxlength="48"></label>
@@ -375,7 +377,7 @@ function selectAdminTab(tab,remember=true){
   if(remember){localStorage.setItem('admin-tab',adminTab);if(currentView==='admin')history.replaceState(null,'','#admin-'+adminTab);}
 }
 for(const key of adminTabs){const button=el('admin-tab-'+key);button.onclick=()=>selectAdminTab(key);button.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const visible=adminTabs.filter(id=>!el('admin-tab-'+id).hidden),index=visible.indexOf(adminTab);const target=event.key==='Home'?visible[0]:event.key==='End'?visible.at(-1):visible[(index+(event.key==='ArrowRight'?1:-1)+visible.length)%visible.length];selectAdminTab(target);el('admin-tab-'+target).focus();};}
-function renderAdminCameras(){el('admin-camera-list').replaceChildren(...knownCameras.map(camera=>{const item=document.createElement('li'),button=document.createElement('button'),label=document.createElement('span'),status=document.createElement('small');button.type='button';label.textContent=cameraName(camera.id);status.textContent=camera.fps>0?'Đang hoạt động':'Mất tín hiệu';button.append(label,status);button.onclick=()=>openSettings(camera.id);item.append(button);return item;}));}
+function renderAdminCameras(){el('admin-camera-list').replaceChildren(...knownCameras.map(camera=>{const item=document.createElement('li'),button=document.createElement('button'),label=document.createElement('span'),status=document.createElement('small');button.type='button';label.textContent=cameraName(camera.id);status.textContent=camera.fps>0?'Đang nhận hình':'Mất tín hiệu';button.append(label,status);button.onclick=()=>openSettings(camera.id);item.append(button);return item;}));}
 const nav = [...document.querySelectorAll('nav [data-view]')];
 function setView(view, remember=true) {
   if (currentView === 'live' && view !== 'live') stopStream();
@@ -423,7 +425,7 @@ async function cameras() {
       if (item.fps > 0 && allowed('live')) image.src = '/api/snapshot/' + encodeURIComponent(item.id) + '?' + Date.now();
       const row = document.createElement('div'); row.className='camera-meta';
       const title = document.createElement('strong'); title.textContent = cameraName(item.id);
-      const status = document.createElement('span'); status.textContent = item.fps > 0 ? 'Đang hoạt động' : 'Mất tín hiệu';
+      const status = document.createElement('span'); status.textContent = item.fps > 0 ? 'Đang nhận hình' : 'Mất tín hiệu';
       if (item.fps > 0) status.className = 'online';
       const preview = document.createElement('button'); preview.className = 'camera-preview';
       preview.setAttribute('aria-label','Mở camera ' + cameraName(item.id));
@@ -433,8 +435,9 @@ async function cameras() {
         if (!allowed(permission)) continue;
         const button = document.createElement('button'); setIcon(button,glyph,label+' · '+cameraName(item.id)); button.onclick = run; actions.append(button);
       }
-      row.append(title,status); card.append(preview,row,actions); return card;
+      const pipeline=document.createElement('div');pipeline.className='pipeline-status';pipeline.dataset.cameraHealth=item.id;const alert=document.createElement('p');alert.className='pipeline-alert';alert.dataset.cameraAlert=item.id;row.append(title,status); card.append(preview,row,pipeline,alert,actions); return card;
     }));
+    renderHealth();
     return list;
   } catch {
     el('connection').textContent = 'Không kết nối được với dịch vụ camera.';
@@ -724,6 +727,7 @@ async function openSettings(id) {
   el('settings-delete').hidden=true;
   el('camera-name-form').hidden=!session.admin;el('camera-name-form').elements.name.value=cameraName(id);el('camera-name-form').querySelector('button').disabled=true;el('camera-name-result').textContent='';
   el('settings-result').textContent = 'Đang tải cấu hình…';
+  renderHealth();loadPipelineHealth();
   try {
     const settings = await read('/api/cameras/' + encodeURIComponent(id) + '/settings');
     if (id !== managing) return;
@@ -1131,6 +1135,41 @@ accountForm.onsubmit=async event=>{
   } catch(error) {el('account-status').textContent=error.message;}
   finally {button.disabled=false;}
 };
+let pipelineHealth={},pipelineBusy=false,pipelineUnavailable=true;
+const pipelineLabels={image:'Nhận hình',detection:'Nhận diện',recording:'Tạo video',backup:'Sao lưu'};
+function pipelineTime(at){return at?new Date(at*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'';}
+function fillPipeline(container,state){
+ container.replaceChildren();
+ if(!state){container.textContent=pipelineUnavailable?'Không đọc được trạng thái ghi hình':'Đang đọc trạng thái ghi hình';return;}
+ for(const [key,label] of Object.entries(pipelineLabels)){
+  const step=state.steps[key],row=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');
+  row.className='pipeline-step';row.dataset.level=step.level;title.textContent=label;detail.textContent=step.message;
+  if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=pipelineTime(step.at);detail.append(at);}
+  row.append(title,detail);container.append(row);
+ }
+}
+function renderHealth(){
+ for(const container of document.querySelectorAll('[data-camera-health]'))fillPipeline(container,pipelineHealth[container.dataset.cameraHealth]);
+ for(const container of document.querySelectorAll('[data-camera-alert]'))container.textContent=(pipelineHealth[container.dataset.cameraAlert]?.alerts||[]).join(' · ');
+ if(typeof managing!=='undefined'&&managing){
+  const state=pipelineHealth[managing];fillPipeline(el('settings-health'),state);el('settings-health-alert').textContent=(state?.alerts||[]).join(' · ');
+  const probe=state?.onvif||{};
+  const labels={checking:'Đang kiểm tra kết nối ONVIF…',listening:'Đang lắng nghe; chưa xác nhận chuyển động thực tế',not_configured:'Chưa có cấu hình ONVIF',not_advertised:'Camera không công bố dịch vụ sự kiện',unsupported:'Camera báo không hỗ trợ thao tác sự kiện',auth_error:'Camera từ chối Camera Account hoặc thời gian xác thực',connection_error:'Không kết nối được dịch vụ sự kiện; sẽ thử lại',invalid_response:'Phản hồi ONVIF không hợp lệ',soap_error:'Camera báo lỗi dịch vụ sự kiện; chưa kết luận không hỗ trợ',unsafe_endpoint:'Địa chỉ dịch vụ không khớp camera; đã từ chối',invalid_config:'Cấu hình ONVIF chưa hợp lệ'};
+  el('onvif-status').textContent=(labels[probe.state]||'Chưa đọc được trạng thái ONVIF')+(probe.motion_verified?' · Đã nhận sự kiện chuyển động thực tế lúc '+pipelineTime(probe.last_motion_at):'')+(probe.checked_at?' · Kiểm tra: '+pipelineTime(probe.checked_at):'');
+ }
+}
+async function loadPipelineHealth(){
+ if(pipelineBusy)return;pipelineBusy=true;
+ try{const result=await read('/api/health');pipelineHealth=result.cameras||{};pipelineUnavailable=false;}
+ catch{pipelineHealth={};pipelineUnavailable=true;}
+ finally{pipelineBusy=false;renderHealth();}
+}
+el('onvif-check').onclick=async()=>{
+ if(!managing)return;const button=el('onvif-check');button.disabled=true;
+ try{const response=await fetch('/api/cameras/'+encodeURIComponent(managing)+'/onvif/check',{method:'POST'});if(!response.ok)throw new Error(await response.text());await loadPipelineHealth();}
+ catch(error){el('onvif-status').textContent=error.message;}
+ finally{button.disabled=false;}
+};
 async function loadEngineStatus(){
  try{const s=await read('/api/engine');if(s.engine==='camerahome-native'){
  const pending=(s.queue||[]).filter(x=>['pending','error','uploading'].includes(x.state)).reduce((n,x)=>n+x.count,0);
@@ -1262,6 +1301,7 @@ async function initializePage(){
   selectNav();
   if (currentView!=='live') refresh();
   setInterval(refresh,30000);
+  loadPipelineHealth();setInterval(()=>{if(!document.hidden)loadPipelineHealth();},5000);
 }
 el('logout').onclick=async()=>{
   const button=el('logout');

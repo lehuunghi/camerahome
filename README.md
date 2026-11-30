@@ -64,6 +64,10 @@ Các đường `/opt/frigate/...` được giữ để tương thích host cũ; 
 
 Video, RTSP thật, token OAuth, khóa R2, tài khoản/hash và session không thuộc repository. Không tải các thư mục dữ liệu này lên GitHub công khai.
 
+## Theo dõi từng bước và kiểm chứng camera
+
+Mỗi camera hiển thị nhận hình, nhận diện, tạo video và sao lưu riêng; cảnh báo khi một bước bị đứng. ONVIF được kiểm tra riêng, chỉ xác nhận motion sau bản tin Changed thực tế và chưa dùng làm nguồn kích hoạt ghi. [Hướng dẫn kiểm thử bốn camera](docs/KIEM-THU-CAMERA.md).
+
 ## Kiểm thử
 
 ```bash

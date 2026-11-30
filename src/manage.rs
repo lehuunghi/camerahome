@@ -40,6 +40,8 @@ pub fn routes() -> Router<App> {
         .route("/api/cameras/{id}/settings", get(camera_settings).post(change_camera_settings).delete(delete_camera))
         .route("/api/drive", get(drive_status).post(start_drive))
         .route("/api/engine",get(engine_status))
+        .route("/api/health",get(pipeline_health))
+        .route("/api/cameras/{id}/onvif/check",post(check_onvif))
         .route("/api/clips/cleanup", get(cleanup_preview).post(cleanup_recordings))
         .route("/api/clips/purge", get(purge_status).post(purge_all))
         .route("/drive/callback", get(finish_drive))
@@ -626,4 +628,19 @@ async fn engine_status(State(app):State<App>)->Result<Json<Value>,Problem>{
  let status=app.client.get(format!("{}/api/stats",app.frigate)).send().await.map_err(|_|internal())?
  .json::<Value>().await.map_err(|_|internal())?;
  Ok(Json(status))
+}
+
+async fn pipeline_health(State(app):State<App>,Extension(user):Extension<crate::accounts::Principal>)->Result<Json<Value>,Problem>{
+    let mut result=app.client.get(format!("{}/api/health",app.frigate)).send().await.map_err(|_|internal())?
+        .error_for_status().map_err(|_|internal())?.json::<Value>().await.map_err(|_|internal())?;
+    if let Some(cameras)=result["cameras"].as_object_mut(){cameras.retain(|id,_|user.has_camera(id));}
+    Ok(Json(result))
+}
+async fn check_onvif(State(app):State<App>,Path(id):Path<String>,headers:HeaderMap)->Result<StatusCode,Problem>{
+    require_origin(&headers)?;
+    if !camera_id(&id){return Err(problem(StatusCode::BAD_REQUEST,"Mã camera không hợp lệ."));}
+    let response=app.client.post(format!("{}/api/{id}/onvif/check",app.frigate)).send().await.map_err(|_|internal())?;
+    if response.status().as_u16()==429{return Err(problem(StatusCode::TOO_MANY_REQUESTS,"Chờ mười giây trước khi kiểm tra lại."));}
+    if !response.status().is_success(){return Err(problem(StatusCode::BAD_GATEWAY,"Chưa khởi động được kiểm tra ONVIF."));}
+    Ok(StatusCode::ACCEPTED)
 }

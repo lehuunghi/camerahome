@@ -12,6 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
+import pipeline,onvif_events
 import aiohttp
 from aiohttp import web
 import cv2
@@ -35,6 +36,9 @@ INDEX = None
 DELETE_ACTIVE=False
 ACTIVE_TRANSFERS=set()
 MODEL_OK = False
+STARTED_AT=time.time()
+COLLECTOR_AT=0
+ONVIF_REQUESTED={}
 EXPORT_LOCK = asyncio.Lock()
 CONFIG_LOCK = asyncio.Lock()
 
@@ -99,6 +103,7 @@ async def motion(camera):
             raw=await asyncio.wait_for(proc.stdout.readexactly(320*180*3),20)
             frame=np.frombuffer(raw,np.uint8).reshape(180,320,3)
             STATUS[camera]['last_frame']=time.time()
+            STATUS[camera].pop('motion_error',None)
             STATUS[camera]['frame']=frame.copy()
             triggered,score=detector.feed(frame)
             STATUS[camera].update(detector.metrics)
@@ -199,6 +204,9 @@ async def capture(camera):
                 STATUS[camera]['record_status'] = 'paused' if not can_record() else 'disk_full'
                 return
             STATUS[camera]['record_status'] = 'buffering'
+            latest=max((f.stat().st_mtime for f in directory.glob('*.ts') if f.is_file()),default=began)
+            if time.time()-latest>35:
+                raise RuntimeError('recording stream stalled')
             await asyncio.sleep(1)
     finally:
         await stop(proc)
@@ -222,9 +230,11 @@ async def supervise(camera, worker):
 
 
 async def collect():
+    global COLLECTOR_AT
     """CSV contains only closed TS segments. Recover these sessions after a restart."""
     while True:
         try:
+            COLLECTOR_AT=time.time()
             if paused():await asyncio.sleep(.5);continue
             now = time.time()
             for file in SPOOL.glob('*/*/segments.csv'):
@@ -434,7 +444,23 @@ async def restart_cameras(cfg):
         TASKS[(camera,'motion')]=asyncio.create_task(supervise(camera,motion))
         TASKS[(camera,'capture')]=asyncio.create_task(supervise(camera,capture))
         if selected_mode(c)[1]: TASKS[(camera,'crying')]=asyncio.create_task(supervise(camera,crying))
+        TASKS[(camera,'onvif')]=asyncio.create_task(onvif_events.monitor(camera,c.get('onvif'),STATUS[camera]))
 
+
+async def camera_health(request):
+    policy,targets=destination_targets(DATA)
+    return web.json_response({'at':time.time(),'cameras':pipeline.health(INDEX,STATUS,config().get('cameras',{}),policy,targets,time.time(),STARTED_AT,can_record(),MODEL_OK,COLLECTOR_AT)})
+
+async def recheck_onvif(request):
+    camera=request.match_info['camera']
+    if camera not in STATUS:raise web.HTTPNotFound()
+    if time.time()-ONVIF_REQUESTED.get(camera,0)<10:raise web.HTTPTooManyRequests()
+    ONVIF_REQUESTED[camera]=time.time()
+    task=TASKS.get((camera,'onvif'))
+    if task:task.cancel();await asyncio.gather(task,return_exceptions=True)
+    STATUS[camera]['onvif']={'state':'checking','requested_at':time.time()}
+    TASKS[(camera,'onvif')]=asyncio.create_task(onvif_events.monitor(camera,config()['cameras'][camera].get('onvif'),STATUS[camera]))
+    return web.json_response({'state':'checking'},status=202)
 
 async def stats(request):
     with INDEX.connect() as db:
@@ -567,6 +593,8 @@ if __name__=='__main__':
         import deletions,sys
         deletions.setup(app,sys.modules[__name__])
         app.router.add_get('/api/stats',stats)
+        app.router.add_get('/api/health',camera_health)
+        app.router.add_post('/api/{camera}/onvif/check',recheck_onvif)
         app.router.add_post('/api/config/save',save_config)
         app.router.add_get('/api/{camera}/latest.jpg',snapshot)
         app.router.add_get('/api/{camera}/ptz/info',ptz_info)

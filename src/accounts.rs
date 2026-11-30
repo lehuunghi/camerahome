@@ -137,6 +137,8 @@ fn permits(p: &Principal, method: &Method, path: &str) -> bool {
             return allowed && camera_id(id) && p.has_camera(id);
         }
     }
+    if path=="/api/health" {return read && (p.access.live || p.access.recordings || p.access.settings);}
+    if let Some(id)=path.strip_prefix("/api/cameras/").and_then(|v|v.strip_suffix("/onvif/check")){return method==Method::POST && p.access.settings && camera_id(id) && p.has_camera(id);}
     if let Some(id) = path.strip_prefix("/api/cameras/").and_then(|v| v.strip_suffix("/settings")) {
         return p.access.settings && (read || method == Method::POST) && camera_id(id) && p.has_camera(id);
     }
@@ -411,6 +413,15 @@ async fn save_site(State(app):State<App>,Extension(user):Extension<Principal>,he
 
 #[cfg(test)]mod cloud_permission_tests {
  use super::*;
+ #[test]fn diagnostics_are_scoped_and_checks_require_camera_settings(){
+  let mut p=Principal{user:"viewer".into(),session_id:None,admin:false,access:Access{live:true,cameras:vec!["bep".into()],..Access::default()}};
+  assert!(permits(&p,&Method::GET,"/api/health"));
+  assert!(!permits(&p,&Method::POST,"/api/cameras/bep/onvif/check"));
+  p.access.settings=true;
+  assert!(permits(&p,&Method::POST,"/api/cameras/bep/onvif/check"));
+  assert!(!permits(&p,&Method::POST,"/api/cameras/ngu/onvif/check"));
+  assert!(!permits(&p,&Method::GET,"/api/cameras/bep/onvif/check"));
+ }
  #[test]fn cloud_replay_respects_camera_permissions(){
   let p=Principal{user:"viewer".into(),session_id:None,admin:false,access:Access{recordings:true,cameras:vec!["bep".into()],..Access::default()}};
   assert!(permits(&p,&Method::GET,"/media/2026-11-28/Phòng ngủ/21.35.00--bep.mp4"));

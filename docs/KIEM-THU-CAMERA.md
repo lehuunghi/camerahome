@@ -1,0 +1,45 @@
+# Kiểm chứng camera và các bước ghi hình
+
+Trong Trực tiếp hoặc Quản trị → Camera, mỗi camera có bốn trạng thái riêng:
+
+| Bước | Bằng chứng | Khi cảnh báo |
+|---|---|---|
+| Nhận hình | Khung hình mới từ luồng nhận diện | Quá 15 giây không có hình, ngoài thời gian khởi động |
+| Nhận diện | Bộ phân tích cập nhật; thời điểm sự kiện lấy từ SQLite | Nhận diện chuyển động/âm thanh không cập nhật hoặc model tiếng khóc thiếu |
+| Tạo video | Đoạn đệm đã đóng và file MP4 đã đăng ký | Luồng ghi không tiến triển quá 30 giây, sự kiện không xuất thành video hoặc ổ thiếu chỗ |
+| Sao lưu | Xác nhận thành công của đích Drive/R2 hiện tại | Lỗi tải lên hoặc video chờ quá 5 phút; phát hiện cả trường hợp chưa vào hàng đợi |
+
+Cảnh không có chuyển động không phải lỗi. “Đang nhận hình” không có nghĩa đã ghi hoặc sao lưu. Dấu thời gian ở bốn bước có ý nghĩa khác nhau; chỉ bước nhận diện/tạo video/sao lưu thể hiện lần tương ứng gần nhất. Khi không đọc được API, giao diện báo không đọc được trạng thái, không giữ màu xanh cũ.
+
+Bộ ghi tự khởi động lại FFmpeg nếu luồng ghi không tiến triển hơn 35 giây. Sau mất mạng, thời gian nối lại còn phụ thuộc camera, router và nhịp thử lại. Không thể bảo đảm không mất hình khi camera hoặc nguồn điện đã ngắt.
+
+## ONVIF: kiểm tra kết nối và kiểm chứng chuyển động là hai việc khác nhau
+
+Tự kiểm tra riêng từng camera khi engine chạy; nút **Kiểm tra lại ONVIF** tạo lại phiên kiểm tra. Chỉ dùng Camera Account đã lưu trên máy chủ. Mật khẩu, SOAP gốc và địa chỉ đăng ký không đưa ra trình duyệt/GitHub.
+
+- Đang lắng nghe: GetCapabilities, CreatePullPointSubscription và PullMessages đã hoạt động.
+- Đã nhận chuyển động thực tế: nhận thông báo motion đang bật có PropertyOperation=Changed. Bản tin Initialized không được coi là thử nghiệm chuyển động thành công.
+- Không công bố dịch vụ: không thấy Events trong khả năng camera công bố; không suy diễn thành mọi firmware đều không hỗ trợ.
+- Không hỗ trợ: camera trả lỗi ActionNotSupported/NotImplemented.
+- Lỗi xác thực, kết nối và SOAP được phân biệt; không ghi nhãn “không hỗ trợ” khi camera chỉ mất mạng.
+
+ONVIF hiện chỉ là chẩn đoán, chưa tự kích hoạt ghi hình. Bộ ghi chuyển động/tiếng khóc hiện tại vẫn hoạt động độc lập. Nguồn chuẩn: https://www.onvif.org/onvif/specs/core/ONVIF-Core-Specification.pdf (Pull-point event handling).
+
+## Thử thực tế — cần người tại vị trí camera
+
+Thực hiện lần lượt Ngoài cửa, Phòng bếp, Phòng khách, Phòng ngủ. Ghi giờ Việt Nam bắt đầu/kết thúc và kiểm tra thẻ nhớ Tapo cùng khoảng thời gian để đối chiếu. Đừng xóa bản ghi gốc trong quá trình thử.
+
+1. **Ánh sáng ban ngày:** đi ngang, đi về phía camera, ở vùng xa và góc ảnh.
+2. **Hồng ngoại:** thực hiện lại sau khi camera chuyển hồng ngoại thật. Không chỉ đổi màu ảnh trên trình duyệt. Thử cả quần áo gần màu nền.
+3. **Đi chậm:** bước chậm 10–20 giây ở xa, dừng 15 giây, đi tiếp. Xác nhận có sự kiện và video; cảnh đứng yên lâu không được ghi liên tục do nhiễu/đồng hồ.
+4. **Mất/kết nối mạng:** chỉ ngắt riêng camera thử. Đợi quá 45 giây để kiểm tra cảnh báo, kết nối lại, đợi hồi phục rồi tạo chuyển động mới. Xác nhận bốn bước phục hồi. Không ngắt máy chủ/router của toàn nhà chỉ để thử một camera.
+5. **Kiểm tra đầu cuối:** đợi hoàn tất đoạn, mở Xem lại đúng ngày/camera/nguồn, phát video từ Drive/R2 và thử tua. ONVIF gửi sự kiện không tự chứng minh video đã sao lưu.
+
+| Camera | Ban ngày | Hồng ngoại | Đi chậm | Mất mạng/nối lại | ONVIF motion thực tế |
+|---|---|---|---|---|---|
+| Ngoài cửa | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chờ bản tin Changed |
+| Phòng bếp | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chờ bản tin Changed |
+| Phòng khách | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chờ bản tin Changed |
+| Phòng ngủ | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chờ bản tin Changed |
+
+Bảng là mẫu ghi kết quả, không phải báo cáo các lần thử đã hoàn thành. Kiểm thử tự động kiểm tra điều kiện cảnh báo, lỗi giả lập, phân quyền, giao thức và chuyển động mẫu; không thay thế thử ánh sáng/người đi/mất mạng trên camera thật.
