@@ -638,8 +638,8 @@ if __name__=='__main__':
         DATA.mkdir(parents=True,exist_ok=True);render_go(config())
     else:
         app=web.Application(client_max_size=2*1024*1024)
-        import deletions,sys
-        deletions.setup(app,sys.modules[__name__])
+        import deletions,talk,sys
+        deletions.setup(app,sys.modules[__name__]);talk.setup(app,sys.modules[__name__])
         app.router.add_get('/api/stats',stats)
         app.router.add_get('/api/health',camera_health)
         app.router.add_post('/api/{camera}/onvif/check',recheck_onvif)

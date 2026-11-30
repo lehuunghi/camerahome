@@ -190,6 +190,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 .card{grid-template-columns:minmax(0,1fr)}.card .camera-meta{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;grid-column:1 / -1;grid-row:1;align-items:center}.card .camera-meta>strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .camera-meta .actions{grid-column:auto;grid-row:auto;align-self:center;flex-wrap:nowrap;gap:0}.card .camera-meta .actions button{min-width:24px;min-height:28px;padding:3px}.card .camera-meta .actions svg{width:16px;height:16px}.card .pipeline-status{grid-row:2;margin:3px 0 2px}.card .pipeline-alert{grid-row:3}.card .pipeline-card-head{gap:6px}
 .pipeline-full{font-size:.6rem}.pipeline-step time{font-size:.55rem}
 .card .camera-meta{grid-template-columns:minmax(0,1fr) auto auto}
+#live-talk[data-active="true"]{color:#dc2626}.monitor #talk-state:empty{display:none}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -201,11 +202,11 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <div class="title"><h2 id="live-title">Xem trực tiếp</h2><button id="stop-live" type="button">Đóng luồng</button></div>
 <div class="video-frame" id="live-frame"><button class="fullscreen-close icon-button" type="button" aria-label="Thoát toàn màn hình">×</button><div class="fullscreen-surface"><video id="live-video" muted autoplay playsinline></video></div></div>
 <div class="monitor-tools">
-<div class="tool-group"><button id="live-reconnect" type="button">Kết nối lại</button><button id="live-sound" type="button">Bật tiếng</button><button id="live-fullscreen" type="button">Toàn màn hình</button><select id="live-quality" aria-label="Chất lượng trực tiếp"><option value="low">Tiết kiệm</option><option value="hd">HD 1080p</option></select></div>
+<div class="tool-group"><button id="live-reconnect" type="button">Kết nối lại</button><button id="live-sound" type="button">Bật tiếng</button><button id="live-talk" type="button" hidden aria-pressed="false">Đàm thoại</button><button id="live-fullscreen" type="button">Toàn màn hình</button><select id="live-quality" aria-label="Chất lượng trực tiếp"><option value="low">Tiết kiệm</option><option value="hd">HD 1080p</option></select></div>
 <div class="tool-group"><button id="live-zoom-out" type="button">Thu nhỏ</button><button id="live-zoom-in" type="button">Phóng to</button><button id="live-zoom-reset" type="button">Đặt lại zoom</button></div>
 <div class="tool-group" id="ptz-controls" hidden><button type="button" id="ptz-left">Xoay trái</button><button type="button" id="ptz-up">Xoay lên</button><button type="button" id="ptz-down">Xoay xuống</button><button type="button" id="ptz-right">Xoay phải</button></div>
 </div>
-<p id="live-state" role="status"></p><p id="ptz-status" role="status"></p>
+<p id="live-state" role="status"></p><p id="talk-state" role="status" class="notice"></p><p id="ptz-status" role="status"></p>
 </section>
 <div id="live-empty">Chọn camera để xem trực tiếp</div></div>
 <aside aria-label="Danh sách camera"><h2 class="camera-list-title">Camera của bạn</h2><div id="cameras" class="grid"></div></aside></div>
@@ -236,7 +237,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <label>Chất lượng bản ghi <select name="recordingQuality"><option value="hd">HD / độ nét gốc (luồng chính)</option></select></label>
 <button class="accent" type="submit">Lưu thay đổi</button>
 </form><p class="notice">Tiếng khóc cần camera có micro. Chế độ kết hợp kích hoạt khi có chuyển động hoặc mô hình nhận diện tiếng trẻ khóc. Chọn HD để ghi luồng chính ở độ nét gốc, gồm 1080p nếu camera hỗ trợ. Bản ghi giữ độ phân giải và được sao lưu nguyên file lên Drive/R2.</p>
-<div class="tool-group"><button id="settings-reconnect" type="button" hidden>Kết nối lại</button><button id="settings-delete" type="button" hidden>Xóa camera</button></div><p id="settings-result" role="status"></p><h3>Tình trạng ghi hình</h3><div id="settings-health" class="pipeline-status" aria-live="polite"></div><p id="settings-health-alert" class="pipeline-alert" role="status"></p><h3>Sự kiện từ camera · ONVIF</h3><p id="onvif-status" class="onvif-status" role="status">Chưa kiểm tra</p><button id="onvif-check" type="button">Kiểm tra lại ONVIF</button><p class="notice">Chỉ kiểm tra, chưa dùng ONVIF để kích hoạt ghi. “Đang lắng nghe” chưa chứng minh camera có gửi chuyển động. Đi qua camera để xác nhận. Khi thử sáng/hồng ngoại/đi chậm, kiểm tra đủ: sự kiện mới → video mới → Drive/R2 đã xác nhận. Thử mất mạng bằng cách ngắt riêng camera rồi kết nối lại; không ngắt máy chủ.</p></section><section class="panel" id="add"><h2>Thêm camera Tapo</h2><p class="notice">Camera cần ở mạng 192.168.88.x và hỗ trợ RTSP. Dùng Camera Account được tạo trong cài đặt nâng cao của app Tapo.</p>
+<div class="tool-group"><button id="settings-reconnect" type="button" hidden>Kết nối lại</button><button id="settings-delete" type="button" hidden>Xóa camera</button></div><p id="settings-result" role="status"></p><form id="talk-form" hidden><h3>Đàm thoại Tapo</h3><p class="notice">Nếu camera chưa có kênh nói qua RTSP, nhập mật khẩu tài khoản Tapo (khác Camera Account). Chỉ lưu khóa xác thực trong cấu hình riêng trên máy chủ; không lưu mật khẩu gốc. Không gửi mật khẩu trong chat.</p><label>Mật khẩu tài khoản Tapo <input name="password" type="password" autocomplete="new-password" maxlength="300" placeholder="Nhập để kết nối hoặc đổi khóa"></label><button id="talk-save" type="submit">Kết nối đàm thoại</button><button id="talk-remove" type="button" hidden>Gỡ kết nối đàm thoại</button><p id="talk-config-state" role="status"></p></form><h3>Tình trạng ghi hình</h3><div id="settings-health" class="pipeline-status" aria-live="polite"></div><p id="settings-health-alert" class="pipeline-alert" role="status"></p><h3>Sự kiện từ camera · ONVIF</h3><p id="onvif-status" class="onvif-status" role="status">Chưa kiểm tra</p><button id="onvif-check" type="button">Kiểm tra lại ONVIF</button><p class="notice">Chỉ kiểm tra, chưa dùng ONVIF để kích hoạt ghi. “Đang lắng nghe” chưa chứng minh camera có gửi chuyển động. Đi qua camera để xác nhận. Khi thử sáng/hồng ngoại/đi chậm, kiểm tra đủ: sự kiện mới → video mới → Drive/R2 đã xác nhận. Thử mất mạng bằng cách ngắt riêng camera rồi kết nối lại; không ngắt máy chủ.</p></section><section class="panel" id="add"><h2>Thêm camera Tapo</h2><p class="notice">Camera cần ở mạng 192.168.88.x và hỗ trợ RTSP. Dùng Camera Account được tạo trong cài đặt nâng cao của app Tapo.</p>
 <form id="camera-form">
 <label>Tên hiển thị <input name="name" maxlength="60" placeholder="Ví dụ: Phòng em bé"></label>
 <label>Mã camera <input name="id" placeholder="tapo_88_9" pattern="[A-Za-z0-9_\-]{1,48}" required maxlength="48"></label>
@@ -299,7 +300,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <label>Tên đăng nhập <input name="user" required maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" autocomplete="off"></label>
 <label>Mật khẩu mới <input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password"></label>
 <label class="check"><input type="checkbox" name="enabled" checked> Được đăng nhập</label>
-<fieldset><legend>Cho phép</legend><label class="check"><input name="live" type="checkbox" checked> Xem trực tiếp</label><label class="check"><input name="recordings" type="checkbox" checked> Xem bản ghi</label><label class="check"><input name="ptz" type="checkbox"> Xoay camera</label><label class="check"><input name="settings" type="checkbox"> Đổi chế độ ghi</label></fieldset>
+<fieldset><legend>Cho phép</legend><label class="check"><input name="live" type="checkbox" checked> Xem trực tiếp</label><label class="check"><input name="recordings" type="checkbox" checked> Xem bản ghi</label><label class="check"><input name="ptz" type="checkbox"> Xoay camera</label><label class="check"><input name="talk" type="checkbox"> Đàm thoại</label><label class="check"><input name="settings" type="checkbox"> Đổi chế độ ghi</label></fieldset>
 <fieldset><legend>Camera được cấp quyền</legend><div id="account-cameras"></div></fieldset>
 <div class="tool-group"><button type="submit" id="account-save">Lưu tài khoản</button><button type="button" id="account-new">Tài khoản mới</button></div>
 </form><p id="account-status" role="status"></p></section></div><div id="admin-panel-general" role="tabpanel" aria-labelledby="admin-tab-general" hidden><section class="panel" id="site-panel" hidden><h2>Tên website</h2>
@@ -331,6 +332,8 @@ const iconPaths={
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  settings:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
 };
+iconPaths.call='<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1Z"/>';
+iconPaths.hangup='<path d="M3 15v3h4v-3m10 0v3h4v-3M3 15c5-6 13-6 18 0M4 3l16 18"/>';
 iconPaths.motion='<path d="M2 12h5l3-8 4 16 3-8h5"/>';
 iconPaths.film='<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 16h4M16 8h4M16 16h4"/>';
 iconPaths.cloudcheck='<path d="M7 18H6a4 4 0 0 1-1-7.9 7 7 0 0 1 13.6-1.3A4.5 4.5 0 0 1 19 18h-1M9 16l3 3 5-6"/>';
@@ -348,7 +351,7 @@ for(const link of document.querySelectorAll('nav [data-view]'))link.prepend(make
 document.querySelector('.brand-icon').replaceChildren(makeIcon('camera'));el('download-clip').replaceChildren(makeIcon('download'));
 const buttonIcons={
   'onvif-check':['↻','Kiểm tra lại ONVIF'], refresh:['↻','Làm mới'], logout:['⇥','Đăng xuất'], 'live-reconnect':['↻','Kết nối lại'], 'settings-reconnect':['↻','Kết nối lại'], 'settings-delete':['⌫','Xóa camera'], 'stop-live':['×','Đóng luồng'], 'live-sound':['◖×','Bật tiếng live'],
-  'live-fullscreen':['⛶','Toàn màn hình'], 'replay-fullscreen':['⛶','Toàn màn hình xem lại'],
+  'live-talk':['call','Đàm thoại'], 'live-fullscreen':['⛶','Toàn màn hình'], 'replay-fullscreen':['⛶','Toàn màn hình xem lại'],
   'prev-clip':['⏮','Đoạn trước'], 'toggle-replay':['▶','Phát'], 'next-clip':['⏭','Đoạn sau'],
   'mute-replay':['◖))','Tắt tiếng bản ghi'], 
    'ptz-left':['←','Xoay trái'], 'ptz-up':['↑','Xoay lên'],
@@ -723,6 +726,7 @@ let managing = '';
 async function openSettings(id) {
   setView('admin');selectAdminTab('cameras');
   managing = id;
+  loadTalkSettings(id);
   el('camera-settings').hidden = false;
   el('settings-title').textContent = 'Cài đặt · ' + cameraName(id);
   el('camera-settings').scrollIntoView({block:'start'});
@@ -987,7 +991,110 @@ liveSound.onclick = async () => {
     el('ptz-status').textContent=error.message||'Không mở được âm thanh đã lọc.';
   } finally {liveSound.disabled=false;}
 };
+// Microphone audio stays in memory and exists only during an explicit call.
+class MicrophoneCall {
+ constructor(options){this.options=options;this.current=null;this.phase='idle';}
+ update(phase,message=''){this.phase=phase;this.options.notify(phase,message);}
+ dispose(call){
+  clearTimeout(call.timer);
+  if(call.socket){call.socket.onopen=call.socket.onmessage=call.socket.onclose=call.socket.onerror=null;call.socket.close();}
+  if(call.processor)call.processor.port.onmessage=null;
+  for(const node of call.nodes||[])try{node.disconnect();}catch{}
+  for(const track of call.media?.getTracks()||[])track.stop();
+  if(call.context)call.context.close().catch(()=>{});
+  if(call.listening){this.options.video.muted=call.previousMuted;call.listening=false;}
+ }
+ stop(message=''){const call=this.current;this.current=null;if(call)this.dispose(call);this.update('idle',message);}
+ async toggle(){
+  if(this.current){this.stop();return;}
+  const camera=this.options.camera();if(!camera)return;
+  const call={camera,nodes:[],previousMuted:this.options.video.muted};this.current=call;
+  const fresh=()=>this.current===call;
+  this.update('requesting','Cho phép micro để đàm thoại…');
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Trình duyệt chưa hỗ trợ micro. Hãy dùng HTTPS và Chrome/Safari mới.');
+   call.media=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+   if(!fresh()){this.dispose(call);return;}
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(!Audio)throw new Error('Trình duyệt chưa hỗ trợ âm thanh đàm thoại.');
+   call.context=new Audio();await call.context.resume();
+   if(!fresh()){this.dispose(call);return;}
+   if(!call.context.audioWorklet)throw new Error('Trình duyệt chưa hỗ trợ xử lý micro.');
+   const program=`class TalkPCM extends AudioWorkletProcessor{
+    constructor(){super();this.phase=0;this.sum=0;this.count=0;this.pcm=new Int16Array(320);this.at=0;}
+    process(inputs){const input=inputs[0]?.[0];if(!input)return true;
+     for(const value of input){this.sum+=value;this.count++;this.phase+=16000;
+      if(this.phase>=sampleRate){this.phase-=sampleRate;const sample=Math.max(-1,Math.min(1,this.sum/this.count));this.sum=0;this.count=0;this.pcm[this.at++]=Math.round(sample*32767);
+       if(this.at===320){this.port.postMessage(this.pcm.buffer,[this.pcm.buffer]);this.pcm=new Int16Array(320);this.at=0;}}
+     }return true;}}registerProcessor('talk-pcm',TalkPCM);`;
+   const url=URL.createObjectURL(new Blob([program],{type:'text/javascript'}));
+   try{await call.context.audioWorklet.addModule(url);}finally{URL.revokeObjectURL(url);}
+   if(!fresh()){this.dispose(call);return;}
+   await this.options.prepareAudio();
+   if(!fresh()){this.dispose(call);return;}
+   call.listening=true;this.options.video.muted=false;
+   await this.options.video.play();
+   if(!fresh()){this.dispose(call);return;}
+   const input=call.context.createMediaStreamSource(call.media),high=call.context.createBiquadFilter(),low=call.context.createBiquadFilter(),compress=call.context.createDynamicsCompressor(),processor=new AudioWorkletNode(call.context,'talk-pcm'),silent=call.context.createGain();
+   call.nodes=[input,high,low,compress,processor,silent];call.processor=processor;
+   high.type='highpass';high.frequency.value=90;low.type='lowpass';low.frequency.value=3600;
+   compress.threshold.value=-14;compress.knee.value=12;compress.ratio.value=3;compress.attack.value=.003;compress.release.value=.15;silent.gain.value=0;
+   const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/talk/'+encodeURIComponent(camera)+'/stream');call.socket=socket;
+   this.update('connecting','Đang kết nối đàm thoại…');
+   call.timer=setTimeout(()=>{if(fresh())this.stop('Camera chưa trả lời. Bấm gọi để thử lại.');},30000);
+   processor.port.onmessage=event=>{
+    if(!fresh()||!call.accepted||socket.readyState!==1)return;
+    if(socket.bufferedAmount>16000){this.stop('Mạng chậm; đã tắt micro. Bấm gọi để thử lại.');return;}
+    socket.send(event.data);
+   };
+   socket.onopen=()=>{if(!fresh())return;input.connect(high).connect(low).connect(compress).connect(processor).connect(silent).connect(call.context.destination);};
+   socket.onmessage=event=>{if(!fresh())return;let data;try{data=JSON.parse(event.data);}catch{return;}
+    if(data.type==='accept'){call.accepted=true;}
+    else if(data.type==='ready'){call.accepted=true;clearTimeout(call.timer);this.update('active','Đang đàm thoại');}
+    else if(data.type==='error')this.stop(data.message||'Không kết nối được đàm thoại.');
+   };
+   socket.onerror=()=>{if(fresh())this.stop('Không kết nối được đàm thoại. Micro đã tắt.');};
+   socket.onclose=()=>{if(fresh())this.stop('Đàm thoại đã ngắt. Micro đã tắt.');};
+   call.media.getAudioTracks()[0]?.addEventListener('ended',()=>{if(fresh())this.stop('Micro đã tắt.');});
+  }catch(error){if(fresh())this.stop(error.name==='NotAllowedError'?'Bạn chưa cho phép sử dụng micro.':error.message||'Không mở được đàm thoại.');else this.dispose(call);}
+ }
+}
+const talkButton=el('live-talk');
+const microphoneCall=new MicrophoneCall({camera:()=>allowed('talk')&&allowed('live')&&currentView==='live'&&!el('live').hidden?liveCamera:'',video:liveVideo,prepareAudio:prepareLiveAudio,notify:(phase,message)=>{
+ setIcon(talkButton,phase==='idle'?'call':'hangup',phase==='idle'?'Đàm thoại':'Tắt đàm thoại');talkButton.setAttribute('aria-pressed',String(phase!=='idle'));talkButton.dataset.active=String(phase!=='idle');el('talk-state').textContent=message;
+}});
+function stopTalk(){microphoneCall.stop();}
+talkButton.onclick=()=>microphoneCall.toggle();
+async function loadTalkCapability(id){
+ talkButton.hidden=true;
+ if(!allowed('talk')||!allowed('live'))return;
+ try{const capability=await read('/api/talk/'+encodeURIComponent(id));if(liveCamera===id&&!el('live').hidden)talkButton.hidden=!capability.available;}catch{}
+}
+for(const event of ['offline','pagehide','beforeunload'])window.addEventListener(event,()=>microphoneCall.stop());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)microphoneCall.stop();});
+async function loadTalkSettings(id){
+ const form=el('talk-form');form.hidden=!session.admin;form.elements.password.value='';el('talk-config-state').textContent='';if(!session.admin)return;
+ try{const result=await read('/api/cameras/'+encodeURIComponent(id)+'/talk/config');if(managing===id){el('talk-remove').hidden=!result.configured;el('talk-config-state').textContent=result.configured?'Đã lưu kết nối đàm thoại Tapo.':'Kết nối riêng nếu camera chưa cung cấp đàm thoại qua RTSP.';}}catch{}
+}
+async function saveTalkConfig(remove=false){
+ const id=managing,form=el('talk-form'),button=el('talk-save');button.disabled=true;el('talk-remove').disabled=true;
+ try{
+  let password;
+  if(!remove){password=form.elements.password.value;if(!password)throw new Error('Nhập mật khẩu tài khoản Tapo.');form.elements.password.value='';}
+  const response=await fetch('/api/cameras/'+encodeURIComponent(id)+'/talk/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,remove})});
+  if(!response.ok)throw new Error(await response.text());
+  await loadTalkSettings(id);
+  const capability=await read('/api/talk/'+encodeURIComponent(id));
+  if(managing===id)el('talk-config-state').textContent=capability.available?'Camera đã sẵn sàng đàm thoại. Mở trực tiếp và bấm icon gọi.':remove?'Đã gỡ kết nối đàm thoại Tapo.':'Đã lưu; camera chưa xác nhận kênh nói. Kiểm tra mật khẩu tài khoản Tapo và kết nối camera.';
+  if(liveCamera===id)loadTalkCapability(id);
+ }catch(error){if(managing===id)el('talk-config-state').textContent=error.message;}
+ finally{button.disabled=false;el('talk-remove').disabled=false;}
+}
+el('talk-form').onsubmit=event=>{event.preventDefault();saveTalkConfig();};
+el('talk-remove').onclick=()=>saveTalkConfig(true);
+
 function startLive(id, keepZoom=false, attempt=0) {
+  stopTalk();
   stopStream();
   if (!keepZoom) resetLiveZoom();
   ptzControls.hidden=true;
@@ -998,7 +1105,7 @@ function startLive(id, keepZoom=false, attempt=0) {
   liveCamera=id;
   document.querySelectorAll('.card').forEach(card=>card.dataset.active=String(card.dataset.id===id));
   const panel = el('live'), video = el('live-video'), status = el('live-state');
-  panel.hidden = false; el('live-title').textContent = cameraName(id);
+  panel.hidden = false;loadTalkCapability(id); el('live-title').textContent = cameraName(id);
   if (window.innerWidth < 820 && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({block:'start'});
   status.textContent = 'Đang kết nối…';
   if (!window.MediaSource) {stopStream = () => {panel.hidden = true;}; status.textContent = 'Trình duyệt này chưa hỗ trợ phát trực tiếp. Hãy thử Chrome hoặc Edge.'; return;}
@@ -1072,7 +1179,7 @@ function startLive(id, keepZoom=false, attempt=0) {
     }
   },3000);
   stopStream = () => {
-    ended = true; clearTimeout(watchdog); clearTimeout(retryTimer);retryTimer=null; clearInterval(progressTimer); ws.close(); video.removeAttribute('src'); video.load();
+    stopTalk();talkButton.hidden=true;ended = true; clearTimeout(watchdog); clearTimeout(retryTimer);retryTimer=null; clearInterval(progressTimer); ws.close(); video.removeAttribute('src'); video.load();
     URL.revokeObjectURL(objectUrl); panel.hidden = true;
   };
 }
@@ -1111,7 +1218,7 @@ function editAccount(account) {
     accountForm.elements.user.value=account.user;
     accountForm.elements.user.setAttribute('readonly','');
     accountForm.elements.enabled.checked=account.enabled;
-    for (const key of ['live','recordings','ptz','settings']) accountForm.elements[key].checked=account.access[key];
+    for (const key of ['live','recordings','ptz','talk','settings']) accountForm.elements[key].checked=account.access[key];
   }
   renderAccountCameras(account?.access.cameras||[]);
   accountForm.elements.password.required=!account || protectedAdmin;
@@ -1133,7 +1240,7 @@ accountForm.onsubmit=async event=>{
   const fields=accountForm.elements,button=el('account-save');
   button.disabled=true;
   const access={cameras:[...el('account-cameras').querySelectorAll('input:checked')].map(input=>input.value)};
-  for (const key of ['live','recordings','ptz','settings']) access[key]=fields[key].checked;
+  for (const key of ['live','recordings','ptz','talk','settings']) access[key]=fields[key].checked;
   try {
     const response=await fetch('/api/accounts',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({user:fields.user.value,password:fields.password.value,enabled:fields.enabled.checked,access})});

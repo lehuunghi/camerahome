@@ -36,6 +36,7 @@ pub fn routes() -> Router<App> {
         .route("/api/cameras", post(add_camera))
         .route("/api/cameras/{id}/name",post(crate::camera_names::save))
         .route("/api/live/{id}", get(live))
+        .merge(crate::talk::routes())
         .route("/api/ptz/{id}", get(ptz_info).post(ptz_move))
         .route("/api/cameras/{id}/settings", get(camera_settings).post(change_camera_settings).delete(delete_camera))
         .route("/api/drive", get(drive_status).post(start_drive))
@@ -121,6 +122,12 @@ fn update_settings(config: &mut Value, id: &str, url: &str, settings: CameraSett
     let compact_id = format!("{id}__compact");
     let go2rtc = config.as_object_mut().ok_or_else(internal)?.entry("go2rtc").or_insert_with(|| json!({}));
     let streams = object_at(go2rtc, "streams")?;
+    if let Some(host)=reqwest::Url::parse(url).ok().and_then(|u|u.host_str().map(str::to_owned)) {
+        if let Some(source)=streams.get_mut(&format!("{id}__talk")) {
+            if let Some(updated)=source.as_str().and_then(|s|crate::mac::replace_host(s,&host)){*source=json!(updated);}
+            else if let Some(items)=source.as_array_mut(){for item in items{if let Some(updated)=item.as_str().and_then(|s|crate::mac::replace_host(s,&host)){*item=json!(updated);}}}
+        }
+    }
     streams.insert(id.to_owned(), json!([url, format!("ffmpeg:{id}#audio=aac")]));
     {
         let location = url.split(['?', '#']).next().ok_or_else(internal)?;
@@ -227,7 +234,7 @@ async fn delete_camera(State(app): State<App>, Extension(user): Extension<crate:
         return Err(problem(StatusCode::NOT_FOUND,"Không tìm thấy camera."));
     }
     if let Some(streams) = config["go2rtc"]["streams"].as_object_mut() {
-        for name in [id.clone(),format!("{id}__compact"),format!("{id}__1080")] { streams.remove(&name); }
+        for name in [id.clone(),format!("{id}__compact"),format!("{id}__1080"),format!("{id}__talk")] { streams.remove(&name); }
     }
     if let Some(groups) = config["camera_groups"].as_object_mut() {
         for group in groups.values_mut() {

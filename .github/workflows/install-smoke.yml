@@ -22,7 +22,7 @@ jobs:
           bash -n install.sh bootstrap.sh update.sh
           python3 -m compileall -q deploy scripts engine
           python3 -m unittest discover -s tests -p test_installer.py -v
-          node --test tests/test_replay.cjs tests/test_fullscreen.cjs tests/test_health.cjs
+          node --test tests/test_replay.cjs tests/test_fullscreen.cjs tests/test_talk.cjs tests/test_health.cjs
       - name: Install all services into a clean host layout
         run: |
           sudo mkdir -p /opt/camerahome
