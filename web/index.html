@@ -187,6 +187,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 .card .camera-preview{grid-column:1;grid-row:1 / span 2}.card .camera-meta{grid-column:2;grid-row:1}.card .actions{grid-column:2;grid-row:2}.card .pipeline-status{grid-column:1 / -1;grid-row:3;margin:6px 0 2px}.card .pipeline-alert{grid-column:1 / -1;grid-row:4;margin:0}.pipeline-alert:empty{display:none}@media(max-width:680px){#cameras{grid-template-columns:1fr}.card{grid-template-columns:92px minmax(0,1fr)}.card .pipeline-item strong{font-size:.75rem}.card .pipeline-item time{font-size:.73rem}}
 .pipeline-item,.card .pipeline-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px}.pipeline-item-title{display:flex;align-items:center;gap:4px;max-width:100%;min-width:0;min-height:16px}.pipeline-item-title svg{width:13px;height:13px;margin:0;flex:none}.pipeline-item strong{font-size:11px;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pipeline-item time{font-size:10px;line-height:1.4}.card .pipeline-item-title{gap:3px;min-height:14px}.card .pipeline-item-title svg{width:12px;height:12px}.card .pipeline-item strong{font-size:10px}.card .pipeline-item time{font-size:9.5px}.card .pipeline-compact{gap:4px}@media(max-width:680px){.card .pipeline-item strong{font-size:10.5px}.card .pipeline-item time{font-size:10px}}
 .pipeline-head .pipeline-dot{width:8px;height:8px}.pipeline-head[data-signal="green"] .pipeline-dot{color:#148267}.pipeline-head[data-signal="yellow"] .pipeline-dot{color:#d49a12}.pipeline-head[data-signal="red"] .pipeline-dot{color:#dc2626}.card .camera-meta{grid-column:1 / -1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:10px}.card .camera-preview{grid-column:1;grid-row:2}.card .actions{grid-column:2;grid-row:2;align-self:center}.pipeline-card-head{flex:none;gap:9px}.pipeline-card-head .pipeline-toggle{padding:3px 0;font-size:10px}.card .pipeline-status{margin-top:5px}.card .pipeline-compact{grid-template-columns:.85fr 1fr .8fr 1.15fr}
+.card{grid-template-columns:minmax(0,1fr)}.card .camera-meta{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;grid-column:1 / -1;grid-row:1;align-items:center}.card .camera-meta>strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .camera-meta .actions{grid-column:auto;grid-row:auto;align-self:center;flex-wrap:nowrap;gap:0}.card .camera-meta .actions button{min-width:24px;min-height:28px;padding:3px}.card .camera-meta .actions svg{width:16px;height:16px}.card .pipeline-status{grid-row:2;margin:3px 0 2px}.card .pipeline-alert{grid-row:3}.card .pipeline-card-head{gap:6px}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -429,19 +430,14 @@ async function cameras() {
     if (!list.length) el('connection').textContent = 'Chưa có camera. Mở Quản trị camera để thêm camera Tapo.';
     el('cameras').replaceChildren(...list.map(item => {
       const card = document.createElement('article'); card.className = 'card'; card.dataset.id=item.id; card.dataset.active=String(item.id===liveCamera);
-      const image = document.createElement('img'); image.alt = 'Ảnh mới nhất của ' + item.id;
-      if (item.fps > 0 && allowed('live')) image.src = '/api/snapshot/' + encodeURIComponent(item.id) + '?' + Date.now();
       const row = document.createElement('div'); row.className='camera-meta';
       const title = document.createElement('strong'); title.textContent = cameraName(item.id);
-      const preview = document.createElement('button'); preview.className = 'camera-preview';
-      preview.setAttribute('aria-label','Mở camera ' + cameraName(item.id));
-      preview.append(image); preview.disabled=!allowed('live'); preview.onclick = () => openCamera(item.id,false);
       const actions = document.createElement('div'); actions.className = 'actions';
       for (const [permission,glyph,label,run] of [['live','▶','Trực tiếp',() => openCamera(item.id,false)],['recordings','⏱','Xem lại',() => openCamera(item.id,true)],['settings','⚙','Cài đặt',() => openSettings(item.id)]]) {
         if (!allowed(permission)) continue;
         const button = document.createElement('button'); setIcon(button,glyph,label+' · '+cameraName(item.id)); button.onclick = run; actions.append(button);
       }
-      const pipeline=document.createElement('div');pipeline.className='pipeline-status';pipeline.dataset.cameraHealth=item.id;const alert=document.createElement('p');alert.className='pipeline-alert';alert.dataset.cameraAlert=item.id;row.append(title); card.append(preview,row,pipeline,alert,actions); return card;
+      const pipeline=document.createElement('div');pipeline.className='pipeline-status';pipeline.dataset.cameraHealth=item.id;const alert=document.createElement('p');alert.className='pipeline-alert';alert.dataset.cameraAlert=item.id;title.title=cameraName(item.id);row.append(title,actions);card.append(row,pipeline,alert); return card;
     }));
     renderHealth();
     return list;
