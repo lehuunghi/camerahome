@@ -31,6 +31,9 @@ class PipelineTests(unittest.TestCase):
         path=self.clip();self.index.enqueue('drive','target');self.index.complete(path,'drive','target')
         h=self.run_health({'drive':{'target':'target'}});self.assertEqual(h['steps']['backup']['level'],'ok');self.assertTrue(h['steps']['backup']['at'])
         self.assertEqual(self.run_health()['steps']['backup']['level'],'disabled')
+    def test_config_reload_gets_a_new_camera_startup_grace(self):
+        self.states['bep'].update(started_at=9999,last_frame=0,motion_checked_at=0)
+        self.assertEqual(self.run_health()['steps']['image']['level'],'starting')
     def test_selected_stuck_export_warns_even_with_fresh_buffer(self):
         with self.index.connect() as db:db.execute("UPDATE segments SET start=9000,state='selected'")
         self.assertEqual(self.run_health()['steps']['recording']['level'],'warning')

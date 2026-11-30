@@ -15,7 +15,7 @@ Bộ ghi tự khởi động lại FFmpeg nếu luồng ghi không tiến triể
 
 ## ONVIF: kiểm tra kết nối và kiểm chứng chuyển động là hai việc khác nhau
 
-Tự kiểm tra riêng từng camera khi engine chạy; nút **Kiểm tra lại ONVIF** tạo lại phiên kiểm tra. Chỉ dùng Camera Account đã lưu trên máy chủ. Mật khẩu, SOAP gốc và địa chỉ đăng ký không đưa ra trình duyệt/GitHub.
+Tự kiểm tra riêng từng camera khi engine chạy; nút **Kiểm tra lại ONVIF** tạo lại phiên kiểm tra. Chỉ dùng Camera Account đã lưu trên máy chủ; nếu chưa có mục ONVIF riêng thì lấy từ luồng chính của chính camera đó. Camera có thể cấp cổng PullPoint khác cổng 2020; chỉ chấp nhận cùng IP camera, không chuyển thông tin đăng nhập tới IP/hostname khác. Mật khẩu, SOAP gốc và địa chỉ đăng ký không đưa ra trình duyệt/GitHub.
 
 - Đang lắng nghe: GetCapabilities, CreatePullPointSubscription và PullMessages đã hoạt động.
 - Đã nhận chuyển động thực tế: nhận thông báo motion đang bật có PropertyOperation=Changed. Bản tin Initialized không được coi là thử nghiệm chuyển động thành công.

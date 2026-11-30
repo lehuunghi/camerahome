@@ -1,6 +1,6 @@
 """Bounded ONVIF event diagnostics. No camera events trigger recordings yet."""
 import asyncio,base64,datetime,hashlib,ipaddress,secrets,time,uuid
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit,unquote
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 import aiohttp
@@ -19,7 +19,7 @@ def xml(data):
 
 def endpoint(value,host,port):
     u=urlsplit(value)
-    if u.scheme!='http' or u.hostname!=host or u.port not in (None,port) or (u.port or 80)!=port or u.username or u.password or u.fragment:raise ProbeError('unsafe_endpoint')
+    if u.scheme!='http' or u.hostname!=host or not ((u.port or 80)==port or 1024<=(u.port or 80)<=65535) or u.username or u.password or u.fragment:raise ProbeError('unsafe_endpoint')
     return value
 
 def motion_notifications(root):
@@ -33,12 +33,24 @@ def motion_notifications(root):
                 result.append({'active':item.get('Value','').lower() in ('true','1'),'changed':changed,'topic':topic[:160]})
     return result
 
+
+def settings_for(cfg,camera):
+    explicit=cfg.get('cameras',{}).get(camera,{}).get('onvif')
+    if explicit:return dict(explicit)
+    streams=cfg.get('go2rtc',{}).get('streams',{}).get(camera,[])
+    for source in [streams] if isinstance(streams,str) else streams:
+        if not isinstance(source,str) or not source.startswith('rtsp://'):continue
+        u=urlsplit(source)
+        if u.hostname and u.username is not None and u.password is not None:
+            return {'host':u.hostname,'port':2020,'user':unquote(u.username),'password':unquote(u.password)}
+    return None
+
 class Client:
     def __init__(self,settings):
         self.host=str(ipaddress.IPv4Address(settings['host']));self.port=int(settings.get('port',2020))
         if not ipaddress.ip_address(self.host).is_private or not 1<=self.port<=65535:raise ProbeError('invalid_config')
-        self.user=settings['user'];self.password=settings['password'];self.subscription=None;self.reference_headers=''
-        self.session=aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12),trust_env=False)
+        self.user=settings['user'];self.password=settings['password'];self.subscription=None;self.reference_headers='';self.motion_advertised=None
+        self.session=aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12),connector=aiohttp.TCPConnector(force_close=True,limit=2),trust_env=False)
     async def call(self,url,action,body):
         endpoint(url,self.host,self.port)
         nonce=secrets.token_bytes(20);created=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -67,6 +79,10 @@ class Client:
         address=root.find('.//{http://www.onvif.org/ver10/schema}Events/{http://www.onvif.org/ver10/schema}XAddr')
         if address is None or not address.text:raise ProbeError('not_advertised')
         url=endpoint(address.text,self.host,self.port)
+        try:
+            properties=await self.call(url,EVENT+'/EventPortType/GetEventPropertiesRequest','<tev:GetEventProperties/>')
+            self.motion_advertised=any('motion' in e.tag.rsplit('}',1)[-1].lower() for e in properties.iter())
+        except ProbeError:pass
         root=await self.call(url,EVENT+'/EventPortType/CreatePullPointSubscriptionRequest','<tev:CreatePullPointSubscription><tev:InitialTerminationTime>PT5M</tev:InitialTerminationTime></tev:CreatePullPointSubscription>')
         ref=root.find('.//{'+EVENT+'}SubscriptionReference')
         if ref is None:raise ProbeError('invalid_response')
@@ -95,13 +111,13 @@ async def monitor(camera,settings,status):
             client=Client(settings);await client.connect();began=time.monotonic()
             while time.monotonic()-began<230:
                 messages=await client.poll();now=time.time()
-                state=status['onvif'];state.update(state='listening',checked_at=now)
+                state=status['onvif'];state.update(state='listening',checked_at=now,motion_advertised=client.motion_advertised)
                 for message in messages:
                     state['last_message_at']=now;state['topic']=message['topic']
                     if message['active'] and message['changed']:
                         state['last_motion_at']=now;state['motion_verified']=True
                 previous=dict(state)
-                await asyncio.sleep(.25)
+                await asyncio.sleep(.25 if messages else 1)
         except asyncio.CancelledError:raise
         except Exception as error:
             state=error.state if isinstance(error,ProbeError) else 'connection_error'

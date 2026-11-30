@@ -14,7 +14,8 @@ def health(index, states, cameras, policy, targets, now, started, recording, mod
     for camera,cfg in cameras.items():
         s=states.get(camera,{})
         fresh=lambda key,limit=15:s.get(key,0)>0 and now-s[key]<limit
-        grace=now-started<35
+        began=s.get('started_at',started)
+        grace=now-began<35
         image=step('ok','Đang nhận hình',s.get('last_frame')) if fresh('last_frame') else step('starting' if grace else 'warning','Đang kết nối' if grace else 'Không nhận được hình',s.get('last_frame'))
         motion=cfg.get('record',{}).get('motion',{}).get('days',0)>0
         cry=cfg.get('audio',{}).get('enabled',False)
@@ -27,7 +28,7 @@ def health(index, states, cameras, policy, targets, now, started, recording, mod
         record=step('ok','Bộ đệm đang chạy; chờ sự kiện',clips.get(camera))
         if s.get('record_status')=='disk_full':record=step('warning','Ổ đĩa thiếu chỗ; đang dừng ghi',clips.get(camera))
         elif not recording:record=step('paused','Đang tạm dừng theo cấu hình',clips.get(camera))
-        elif now-(seg.get('at') or started)>30 or (collector_at and now-collector_at>30):record=step('starting' if grace else 'warning','Đang mở luồng ghi' if grace else 'Luồng ghi/bộ gom video bị đứng',clips.get(camera))
+        elif now-(seg.get('at') or began)>30 or (collector_at and now-collector_at>30):record=step('starting' if grace else 'warning','Đang mở luồng ghi' if grace else 'Luồng ghi/bộ gom video bị đứng',clips.get(camera))
         elif seg.get('selected') and now-seg['selected']>215:record=step('warning','Sự kiện đã chọn nhưng chưa tạo được video',clips.get(camera))
         elif events.get(camera,0)>clip_rows.get(camera,{}).get('end',0)+5 and now-events[camera]>75:record=step('warning','Có sự kiện nhưng chưa tạo được video',clips.get(camera))
         elif seg.get('selected'):record=step('ok','Đang ghép đoạn có sự kiện',clips.get(camera))

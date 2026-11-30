@@ -204,7 +204,10 @@ async def capture(camera):
                 STATUS[camera]['record_status'] = 'paused' if not can_record() else 'disk_full'
                 return
             STATUS[camera]['record_status'] = 'buffering'
-            latest=max((f.stat().st_mtime for f in directory.glob('*.ts') if f.is_file()),default=began)
+            latest=began
+            for file in directory.glob('*.ts'):
+                try:latest=max(latest,file.stat().st_mtime)
+                except FileNotFoundError:pass
             if time.time()-latest>35:
                 raise RuntimeError('recording stream stalled')
             await asyncio.sleep(1)
@@ -440,11 +443,11 @@ async def restart_cameras(cfg):
     TASKS.clear();STATUS.clear()
     for camera,c in cfg.get('cameras',{}).items():
         if not ID.fullmatch(camera): raise ValueError('invalid camera')
-        STATUS[camera]={'last_frame':0,'last_audio':0,'record_status':'starting'}
+        STATUS[camera]={'started_at':time.time(),'last_frame':0,'last_audio':0,'record_status':'starting'}
         TASKS[(camera,'motion')]=asyncio.create_task(supervise(camera,motion))
         TASKS[(camera,'capture')]=asyncio.create_task(supervise(camera,capture))
         if selected_mode(c)[1]: TASKS[(camera,'crying')]=asyncio.create_task(supervise(camera,crying))
-        TASKS[(camera,'onvif')]=asyncio.create_task(onvif_events.monitor(camera,c.get('onvif'),STATUS[camera]))
+        TASKS[(camera,'onvif')]=asyncio.create_task(onvif_events.monitor(camera,onvif_events.settings_for(cfg,camera),STATUS[camera]))
 
 
 async def camera_health(request):
@@ -459,7 +462,7 @@ async def recheck_onvif(request):
     task=TASKS.get((camera,'onvif'))
     if task:task.cancel();await asyncio.gather(task,return_exceptions=True)
     STATUS[camera]['onvif']={'state':'checking','requested_at':time.time()}
-    TASKS[(camera,'onvif')]=asyncio.create_task(onvif_events.monitor(camera,config()['cameras'][camera].get('onvif'),STATUS[camera]))
+    TASKS[(camera,'onvif')]=asyncio.create_task(onvif_events.monitor(camera,onvif_events.settings_for(config(),camera),STATUS[camera]))
     return web.json_response({'state':'checking'},status=202)
 
 async def stats(request):
