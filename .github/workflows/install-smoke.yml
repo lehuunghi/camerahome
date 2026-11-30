@@ -32,7 +32,7 @@ jobs:
         working-directory: /opt/camerahome
         run: |
           sudo docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps \
-            -v /opt/camerahome/tests:/tests:ro -v /opt/camerahome/web:/web:ro -v /opt/camerahome/deploy:/deploy:ro \
+            -v /opt/camerahome/tests:/tests:ro -v /opt/camerahome/scripts:/scripts:ro -v /opt/camerahome/web:/web:ro -v /opt/camerahome/deploy:/deploy:ro \
             engine python -m unittest discover -s /tests -v
       - name: Verify admin login and private upstream
         run: |

@@ -31,7 +31,7 @@ git fetch origin main
 git checkout --detach origin/main
 python3 deploy/upgrade_env.py
 docker compose -p camerahome -f deploy/native.compose.yaml build
-docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps -v /opt/camerahome/tests:/tests:ro -v /opt/camerahome/web:/web:ro -v /opt/camerahome/deploy:/deploy:ro engine python -m unittest discover -s /tests -v
+docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps -v /opt/camerahome/tests:/tests:ro -v /opt/camerahome/scripts:/scripts:ro -v /opt/camerahome/web:/web:ro -v /opt/camerahome/deploy:/deploy:ro engine python -m unittest discover -s /tests -v
 docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps engine python service.py --prepare
 install -m 644 deploy/camerahome-lan.service deploy/camerahome-lan.timer deploy/camerahome-purge.service deploy/camerahome-purge.path /etc/systemd/system/
 systemctl daemon-reload
