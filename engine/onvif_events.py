@@ -82,7 +82,7 @@ class Client:
         try:
             properties=await self.call(url,EVENT+'/EventPortType/GetEventPropertiesRequest','<tev:GetEventProperties/>')
             self.motion_advertised=any('motion' in e.tag.rsplit('}',1)[-1].lower() for e in properties.iter())
-        except ProbeError:pass
+        except (ProbeError,aiohttp.ClientError,asyncio.TimeoutError):pass
         root=await self.call(url,EVENT+'/EventPortType/CreatePullPointSubscriptionRequest','<tev:CreatePullPointSubscription><tev:InitialTerminationTime>PT5M</tev:InitialTerminationTime></tev:CreatePullPointSubscription>')
         ref=root.find('.//{'+EVENT+'}SubscriptionReference')
         if ref is None:raise ProbeError('invalid_response')

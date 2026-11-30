@@ -336,7 +336,7 @@ function setIcon(button,glyph,label){
 for(const link of document.querySelectorAll('nav [data-view]'))link.prepend(makeIcon(({live:'camera',recordings:'clock',admin:'settings'})[link.dataset.view]));
 document.querySelector('.brand-icon').replaceChildren(makeIcon('camera'));el('download-clip').replaceChildren(makeIcon('download'));
 const buttonIcons={
-  refresh:['↻','Làm mới'], logout:['⇥','Đăng xuất'], 'live-reconnect':['↻','Kết nối lại'], 'settings-reconnect':['↻','Kết nối lại'], 'settings-delete':['⌫','Xóa camera'], 'stop-live':['×','Đóng luồng'], 'live-sound':['◖×','Bật tiếng live'],
+  'onvif-check':['↻','Kiểm tra lại ONVIF'], refresh:['↻','Làm mới'], logout:['⇥','Đăng xuất'], 'live-reconnect':['↻','Kết nối lại'], 'settings-reconnect':['↻','Kết nối lại'], 'settings-delete':['⌫','Xóa camera'], 'stop-live':['×','Đóng luồng'], 'live-sound':['◖×','Bật tiếng live'],
   'live-fullscreen':['⛶','Toàn màn hình'], 'replay-fullscreen':['⛶','Toàn màn hình xem lại'],
   'prev-clip':['⏮','Đoạn trước'], 'toggle-replay':['▶','Phát'], 'next-clip':['⏭','Đoạn sau'],
   'mute-replay':['◖))','Tắt tiếng bản ghi'], 
@@ -1144,7 +1144,7 @@ function fillPipeline(container,state){
  for(const [key,label] of Object.entries(pipelineLabels)){
   const step=state.steps[key],row=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');
   row.className='pipeline-step';row.dataset.level=step.level;title.textContent=label;detail.textContent=step.message;
-  if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=pipelineTime(step.at);detail.append(at);}
+  if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=({image:'Khung hình: ',detection:'Sự kiện: ',recording:'Video: ',backup:'Xác nhận: '})[key]+pipelineTime(step.at);detail.append(at);}
   row.append(title,detail);container.append(row);
  }
 }
@@ -1160,9 +1160,10 @@ function renderHealth(){
 }
 async function loadPipelineHealth(){
  if(pipelineBusy)return;pipelineBusy=true;
- try{const result=await read('/api/health');pipelineHealth=result.cameras||{};pipelineUnavailable=false;}
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
+ try{const response=await fetch('/api/health',{cache:'no-store',signal:controller.signal});if(!response.ok)throw new Error('health unavailable');const result=await response.json();pipelineHealth=result.cameras||{};pipelineUnavailable=false;}
  catch{pipelineHealth={};pipelineUnavailable=true;}
- finally{pipelineBusy=false;renderHealth();}
+ finally{clearTimeout(timeout);pipelineBusy=false;renderHealth();}
 }
 el('onvif-check').onclick=async()=>{
  if(!managing)return;const button=el('onvif-check');button.disabled=true;
