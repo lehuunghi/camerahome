@@ -28,6 +28,30 @@ class BackupRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(service.network_cloud_failure(b'Error 429: rateLimitExceeded'))
         self.assertFalse(service.network_cloud_failure(b'invalid_grant'))
 
+class CameraIsolationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ip_change_restarts_only_affected_camera(self):
+        saved=(service.STATUS,service.TASKS,service.PTZ,service.ONVIF_REQUESTED)
+        async def park(*args):await asyncio.Event().wait()
+        old_bep=asyncio.create_task(park());old_khach=asyncio.create_task(park())
+        kept={'last_frame':123,'last_motion':120}
+        service.STATUS={'bep':{},'khach':kept};service.TASKS={('bep','motion'):old_bep,('khach','motion'):old_khach}
+        service.PTZ={'bep':'old','khach':'keep'};service.ONVIF_REQUESTED={}
+        previous={'cameras':{'bep':{},'khach':{}},'go2rtc':{'streams':{'bep':'old','khach':'same'}}}
+        current={'cameras':{'bep':{},'khach':{}},'go2rtc':{'streams':{'bep':'new','khach':'same'}}}
+        try:
+            with patch.object(service,'supervise',side_effect=park),patch.object(service.onvif_events,'monitor',side_effect=park),patch.object(service.onvif_events,'settings_for',return_value={}):
+                await service.restart_cameras(current,previous)
+            self.assertTrue(old_bep.cancelled())
+            self.assertFalse(old_khach.cancelled())
+            self.assertIs(service.STATUS['khach'],kept)
+            self.assertIs(service.TASKS[('khach','motion')],old_khach)
+            self.assertEqual(service.PTZ,{'khach':'keep'})
+            self.assertIn(('bep','capture'),service.TASKS)
+        finally:
+            tasks=list(service.TASKS.values());[task.cancel() for task in tasks]
+            await asyncio.gather(*tasks,return_exceptions=True)
+            service.STATUS,service.TASKS,service.PTZ,service.ONVIF_REQUESTED=saved
+
 class SupervisorTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_worker_restarts_without_erasing_camera_evidence(self):
         previous=service.STATUS;service.STATUS={'bep':{'last_motion':123}}

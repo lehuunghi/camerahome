@@ -468,11 +468,24 @@ async def apply_streams(cfg):
                 await r.read()
 
 
-async def restart_cameras(cfg):
-    for task in TASKS.values(): task.cancel()
-    await asyncio.gather(*TASKS.values(),return_exceptions=True)
-    TASKS.clear();STATUS.clear()
-    for camera,c in cfg.get('cameras',{}).items():
+async def restart_cameras(cfg,previous=None):
+    cameras=cfg.get('cameras',{})
+    streams=cfg.get('go2rtc',{}).get('streams',{})
+    before=(previous or {}).get('cameras',{})
+    old_streams=(previous or {}).get('go2rtc',{}).get('streams',{})
+    changed={camera for camera in set(cameras)|set(STATUS)
+             if previous is None or camera not in cameras or camera not in before
+             or cameras[camera]!=before[camera]
+             or any(streams.get(name)!=old_streams.get(name) for name in (camera,camera+'__compact'))}
+    stopping=[task for key,task in TASKS.items() if key[0] in changed]
+    for task in stopping:task.cancel()
+    await asyncio.gather(*stopping,return_exceptions=True)
+    for key in list(TASKS):
+        if key[0] in changed:del TASKS[key]
+    for camera in changed:
+        STATUS.pop(camera,None);PTZ.pop(camera,None);ONVIF_REQUESTED.pop(camera,None)
+    for camera,c in cameras.items():
+        if camera not in changed:continue
         if not ID.fullmatch(camera): raise ValueError('invalid camera')
         STATUS[camera]={'started_at':time.time(),'last_frame':0,'last_audio':0,'record_status':'starting'}
         TASKS[(camera,'motion')]=asyncio.create_task(supervise(camera,motion))
@@ -511,10 +524,11 @@ async def save_config(request):
         if not isinstance(cfg,dict) or not isinstance(cfg.get('cameras'),dict): raise web.HTTPBadRequest()
         for name in cfg['cameras']:
             if not ID.fullmatch(name): raise web.HTTPBadRequest()
+        previous=config()
         await apply_streams(cfg)
         tmp=CONFIG.with_suffix('.native-new');tmp.write_text(yaml.safe_dump(cfg));tmp.chmod(0o600);tmp.replace(CONFIG)
         render_go(cfg)
-        await restart_cameras(cfg)
+        await restart_cameras(cfg,previous)
         return web.json_response({'success':True})
 
 
