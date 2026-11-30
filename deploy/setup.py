@@ -28,7 +28,7 @@ def prepare(root,repo,domain,subnet,port,password=None):
         if password is None:
             password=getpass.getpass('Mật khẩu admin mới (ít nhất 6 ký tự): ')
             if password!=getpass.getpass('Nhập lại mật khẩu: '):raise ValueError('Mật khẩu không khớp.')
-        if not 6<=len(password)<=128 or any(ord(c)<32 or ord(c)==127 for c in password):raise ValueError('Mật khẩu cần 6–128 ký tự, không có ký tự điều khiển.')
+        if len(password)<6 or len(password.encode('utf-8'))>128 or any(ord(c)<32 or ord(c)==127 for c in password):raise ValueError('Mật khẩu cần ít nhất 6 ký tự, tối đa 128 byte UTF-8 và không có ký tự điều khiển.')
         result=subprocess.run(['openssl','passwd','-6','-stdin'],input=password+'\n',text=True,capture_output=True,check=True)
         private(users,'admin:'+result.stdout.strip()+'\n')
     private(auth/'proxy-token',secrets.token_hex(32)+'\n')

@@ -30,7 +30,21 @@ class InstallerTests(unittest.TestCase):
     def test_short_password_never_creates_a_login(self):
         with self.assertRaises(ValueError):self.prepare(password='12345')
         self.assertFalse((self.root/'opt/camerahome-auth/users').exists())
+    def test_oversized_unicode_password_is_rejected_like_login_api(self):
+        with self.assertRaises(ValueError):self.prepare(password='ế'*60)
+        self.assertFalse((self.root/'opt/camerahome-auth/users').exists())
     def test_symlink_credentials_are_not_overwritten(self):
         auth=self.root/'opt/camerahome-auth';auth.mkdir(parents=True);outside=self.root/'outside';outside.write_text('do not replace');(auth/'users').symlink_to(outside)
         with self.assertRaises(ValueError):self.prepare(password='test-only-password')
         self.assertEqual(outside.read_text(),'do not replace')
+
+class UpgradeEnvironmentTests(unittest.TestCase):
+    def test_old_host_recovers_public_settings_without_copying_secrets(self):
+        file=Path(__file__).resolve().parents[1]/'deploy/upgrade_env.py'
+        if not file.exists():file=Path('/deploy/upgrade_env.py')
+        spec=importlib.util.spec_from_file_location('upgrade_env',file);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as folder:
+            env=Path(folder)/'.env';env.write_text('GO2RTC_IMAGE=pinned\n')
+            module.recover(env,lambda:{'Config':{'Env':['PUBLIC_ORIGIN=https://camera.example.com','CAMERA_SUBNET=192.168.88','PRIVATE_TOKEN=never-copy']},'NetworkSettings':{'Ports':{'8080/tcp':[{'HostPort':'8181'}]}}})
+            value=env.read_text();self.assertIn('CAMERAHOME_PORT=8181',value);self.assertIn('PUBLIC_ORIGIN=https://camera.example.com',value);self.assertNotIn('PRIVATE_TOKEN',value)
+            module.recover(env,lambda:(_ for _ in ()).throw(AssertionError('must not inspect when configured')))

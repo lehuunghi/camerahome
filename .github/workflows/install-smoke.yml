@@ -42,7 +42,7 @@ jobs:
           token=Path('/opt/camerahome-auth/proxy-token').read_text().strip()
           request=urllib.request.Request('http://127.0.0.1:8180/api/login',data=json.dumps({'user':'admin','password':'test-only-camera-password'}).encode(),headers={'X-CameraHome-Proxy':token,'Origin':'https://camera.example.test','Content-Type':'application/json'})
           with urllib.request.urlopen(request,timeout=10) as response:
-              assert response.status==200
+              assert response.status==204
               assert 'Secure' in response.headers.get('Set-Cookie','')
           try:urllib.request.urlopen('http://127.0.0.1:8180/api/cameras',timeout=5)
           except urllib.error.HTTPError as error:assert error.code==401

@@ -114,7 +114,13 @@ cd /opt/camerahome
 sudo bash update.sh
 ```
 
-Script từ chối ghi đè source có thay đổi cục bộ, sao lưu cấu hình/credential/chỉ mục (không sao chép toàn bộ video), giữ image cũ bằng tag `before-...`, tải main, build và chạy kiểm thử trước khi thay container, sau đó kiểm tra dịch vụ. Không xóa video hoặc đổi công tắc sao lưu. Sao lưu ngoài máy chủ riêng vẫn cần thiết nếu muốn khôi phục khi mất ổ/VPS.
+Máy cũ chưa có `update.sh` có thể lấy bộ cập nhật mới mà không checkout đè trước khi sao lưu:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/lehuunghi/camerahome/main/update.sh -o /tmp/camerahome-update.sh && sudo bash /tmp/camerahome-update.sh
+```
+
+Script tự lấy domain/subnet/cổng từ container đang chạy nếu file `.env` cũ chưa có các trường này. Script từ chối ghi đè source có thay đổi cục bộ, sao lưu cấu hình/credential/chỉ mục (không sao chép toàn bộ video), giữ image cũ bằng tag `before-...`, tải main, build và chạy kiểm thử trước khi thay container, sau đó kiểm tra dịch vụ. Không xóa video hoặc đổi công tắc sao lưu. Sao lưu ngoài máy chủ riêng vẫn cần thiết nếu muốn khôi phục khi mất ổ/VPS.
 
 Nếu build/test lỗi, dừng ở lỗi đó; container cũ chưa bị thay. Nếu lỗi xảy ra ở bước khởi động/healthcheck, xem log và có thể quay lại:
 

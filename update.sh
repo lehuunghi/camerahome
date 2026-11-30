@@ -29,6 +29,7 @@ if index.exists():
 PY
 git fetch origin main
 git checkout --detach origin/main
+python3 deploy/upgrade_env.py
 docker compose -p camerahome -f deploy/native.compose.yaml build
 docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps -v /opt/camerahome/tests:/tests:ro -v /opt/camerahome/web:/web:ro -v /opt/camerahome/deploy:/deploy:ro engine python -m unittest discover -s /tests -v
 docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps engine python service.py --prepare
