@@ -101,6 +101,8 @@ async def motion(camera):
             STATUS[camera]['last_frame']=time.time()
             STATUS[camera]['frame']=frame.copy()
             triggered,score=detector.feed(frame)
+            STATUS[camera].update(detector.metrics)
+            STATUS[camera]['motion_checked_at']=time.time()
             if triggered and selected_mode(config()['cameras'][camera])[0] and can_record():
                 hit(camera,'motion',score)
     finally:

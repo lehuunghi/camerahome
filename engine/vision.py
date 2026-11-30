@@ -1,4 +1,5 @@
 """Require sustained temporal movement, not just a difference from the background."""
+from collections import deque
 import cv2
 import numpy as np
 cv2.setNumThreads(1)
@@ -7,7 +8,8 @@ cv2.setNumThreads(1)
 class MotionDetector:
     def __init__(self):
         self.background=None
-        self.previous=None
+        self.history=deque(maxlen=3)
+        self.metrics={}
         self.frames=0
         self.consecutive=0
 
@@ -27,14 +29,19 @@ class MotionDetector:
         blur=cv2.GaussianBlur(gray,(5,5),0)
         self.frames+=1
         if self.background is None:
-            self.background=blur.astype(np.float32);self.previous=blur.copy()
+            self.background=blur.astype(np.float32);self.history.append(blur.copy())
             return False,0.
-        foreground=self.area(cv2.absdiff(blur,cv2.convertScaleAbs(self.background)),22,True)
-        changed=self.area(cv2.absdiff(blur,self.previous),16)
-        moving=foreground>180 and changed>80 and self.frames>15
+        # Compare across one second at 3 fps: adjacent frames alone lose slow,
+        # low-contrast IR motion after Gaussian blur. Still require localized
+        # foreground plus repeated temporal evidence to reject a static object.
+        foreground=self.area(cv2.absdiff(blur,cv2.convertScaleAbs(self.background)),12,True)
+        changed=self.area(cv2.absdiff(blur,self.history[0]),8)
+        moving=foreground>100 and changed>40 and self.frames>15
         self.consecutive=self.consecutive+1 if moving else 0
         triggered=self.consecutive>=3
         if triggered:self.consecutive=0
+        self.metrics={'motion_foreground':float(foreground),'motion_changed':float(changed),
+                      'motion_confirmations':self.consecutive}
         cv2.accumulateWeighted(blur,self.background,.04)
-        self.previous=blur.copy()
+        self.history.append(blur.copy())
         return triggered,changed/gray.size
