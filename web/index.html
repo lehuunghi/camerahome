@@ -189,7 +189,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 .pipeline-head .pipeline-dot{width:8px;height:8px}.pipeline-head[data-signal="green"] .pipeline-dot{color:#148267}.pipeline-head[data-signal="yellow"] .pipeline-dot{color:#d49a12}.pipeline-head[data-signal="red"] .pipeline-dot{color:#dc2626}.card .camera-meta{grid-column:1 / -1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:10px}.card .camera-preview{grid-column:1;grid-row:2}.card .actions{grid-column:2;grid-row:2;align-self:center}.pipeline-card-head{flex:none;gap:9px}.pipeline-card-head .pipeline-toggle{padding:3px 0;font-size:10px}.card .pipeline-status{margin-top:5px}.card .pipeline-compact{grid-template-columns:.85fr 1fr .8fr 1.15fr}
 .card{grid-template-columns:minmax(0,1fr)}.card .camera-meta{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;grid-column:1 / -1;grid-row:1;align-items:center}.card .camera-meta>strong{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .camera-meta .actions{grid-column:auto;grid-row:auto;align-self:center;flex-wrap:nowrap;gap:0}.card .camera-meta .actions button{min-width:24px;min-height:28px;padding:3px}.card .camera-meta .actions svg{width:16px;height:16px}.card .pipeline-status{grid-row:2;margin:3px 0 2px}.card .pipeline-alert{grid-row:3}.card .pipeline-card-head{gap:6px}
 .pipeline-full{font-size:.6rem}.pipeline-step time{font-size:.55rem}
-.card .camera-meta{grid-template-columns:minmax(0,1fr) auto}
+.card .camera-meta{grid-template-columns:minmax(0,1fr) auto auto}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -1181,7 +1181,7 @@ function fillPipeline(container,state){
   if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=({image:'Khung hình: ',detection:'Sự kiện: ',recording:'Video: ',backup:'Xác nhận: '})[key]+pipelineTime(step.at);detail.append(at);}
   row.append(title,detail);full.append(row);
  }
- if(container.dataset.cameraHealth){container.append(compact);return;}
+ if(container.dataset.cameraHealth){const meta=container.closest('.card').querySelector('.camera-meta');meta.querySelector('.pipeline-head')?.remove();head.replaceChildren(overall);head.classList.add('pipeline-card-head');meta.append(head);container.append(compact);return;}
  container.append(head);
  container.append(compact,full);if(keepFocus)toggle.focus({preventScroll:true});
 }
