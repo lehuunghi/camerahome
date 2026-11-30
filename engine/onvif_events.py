@@ -109,6 +109,8 @@ async def monitor(camera,settings,status):
         try:
             status['onvif']={**previous,'state':'checking','checked_at':time.time(),'requested_at':status.get('onvif',{}).get('requested_at',0)}
             client=Client(settings);await client.connect();began=time.monotonic()
+            status['onvif'].update(motion_advertised=client.motion_advertised,subscription_created_at=time.time())
+            previous=dict(status['onvif'])
             while time.monotonic()-began<230:
                 messages=await client.poll();now=time.time()
                 state=status['onvif'];state.update(state='listening',checked_at=now,motion_advertised=client.motion_advertised)

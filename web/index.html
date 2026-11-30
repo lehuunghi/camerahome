@@ -182,7 +182,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 #replay-frame.expanded-video.controls-hidden #replay-controls{opacity:0;visibility:hidden;pointer-events:none}@media(prefers-reduced-motion:reduce){#replay-frame.expanded-video #replay-controls{transition:none}}
 @media(orientation:portrait){#replay-frame.expanded-video.rotate-landscape .fullscreen-surface{position:absolute;left:50%;top:50%;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}}
 
-.pipeline-status{display:grid;gap:7px;margin:12px 0;font-size:.78rem;line-height:1.45}.pipeline-step{display:grid;grid-template-columns:112px 1fr;gap:8px}.pipeline-step strong{font-weight:600}.pipeline-step[data-level="warning"]{color:#b45309}.pipeline-step[data-level="ok"] strong{color:#148267}.pipeline-alert{color:#b45309;font-size:.83rem;margin:8px 0}.onvif-status{font-size:.85rem;line-height:1.6;color:var(--muted)}.card .pipeline-step{grid-template-columns:94px 1fr}.pipeline-step time{display:block;color:var(--muted);font-size:.75rem}
+.pipeline-status{display:grid;gap:7px;margin:12px 0;font-size:.78rem;line-height:1.45}.pipeline-step{display:grid;grid-template-columns:112px 1fr;gap:8px}.pipeline-step strong{font-weight:600}.pipeline-step[data-level="warning"]{color:#b45309}.pipeline-step[data-level="ok"] strong{color:#148267}.pipeline-alert{color:#b45309;font-size:.83rem;margin:8px 0}.onvif-status[data-level="warning"]{color:#b45309}.onvif-status{font-size:.85rem;line-height:1.6;color:var(--muted)}.card .pipeline-step{grid-template-columns:94px 1fr}.pipeline-step time{display:block;color:var(--muted);font-size:.75rem}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -1154,6 +1154,7 @@ function renderHealth(){
  if(typeof managing!=='undefined'&&managing){
   const state=pipelineHealth[managing];fillPipeline(el('settings-health'),state);el('settings-health-alert').textContent=(state?.alerts||[]).join(' · ');
   const probe=state?.onvif||{};
+  el('onvif-status').dataset.level=['auth_error','connection_error','invalid_response','soap_error','unsafe_endpoint','invalid_config'].includes(probe.state)?'warning':'normal';
   const labels={checking:'Đang kiểm tra kết nối ONVIF…',listening:'Đang lắng nghe; chưa xác nhận chuyển động thực tế',not_configured:'Chưa có cấu hình ONVIF',not_advertised:'Camera không công bố dịch vụ sự kiện',unsupported:'Camera báo không hỗ trợ thao tác sự kiện',auth_error:'Camera từ chối Camera Account hoặc thời gian xác thực',connection_error:'Không kết nối được dịch vụ sự kiện; sẽ thử lại',invalid_response:'Phản hồi ONVIF không hợp lệ',soap_error:'Camera báo lỗi dịch vụ sự kiện; chưa kết luận không hỗ trợ',unsafe_endpoint:'Địa chỉ dịch vụ không khớp camera; đã từ chối',invalid_config:'Cấu hình ONVIF chưa hợp lệ'};
   el('onvif-status').textContent=(labels[probe.state]||'Chưa đọc được trạng thái ONVIF')+(probe.motion_advertised===true?' · Camera công bố chủ đề chuyển động':'')+(probe.motion_verified?' · Đã nhận sự kiện chuyển động thực tế lúc '+pipelineTime(probe.last_motion_at):'')+(probe.checked_at?' · Kiểm tra: '+pipelineTime(probe.checked_at):'');
  }

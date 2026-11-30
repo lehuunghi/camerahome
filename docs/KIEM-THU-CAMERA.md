@@ -43,3 +43,14 @@ Thực hiện lần lượt Ngoài cửa, Phòng bếp, Phòng khách, Phòng ng
 | Phòng ngủ | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chờ bản tin Changed |
 
 Bảng là mẫu ghi kết quả, không phải báo cáo các lần thử đã hoàn thành. Kiểm thử tự động kiểm tra điều kiện cảnh báo, lỗi giả lập, phân quyền, giao thức và chuyển động mẫu; không thay thế thử ánh sáng/người đi/mất mạng trên camera thật.
+
+## Đối chiếu trên hệ thống hiện tại ngày 30/11/2026
+
+| Camera | Công bố chủ đề motion | Đăng ký / PullMessages | Chuyển động có người trong bài thử |
+|---|---|---|---|
+| Ngoài cửa | Có | Đăng ký và nhận phản hồi thành công | Chưa kiểm chứng tại chỗ |
+| Phòng bếp | Có | Đăng ký và nhận phản hồi thành công | Chưa kiểm chứng tại chỗ |
+| Phòng khách | Có | Đăng ký và nhận phản hồi thành công | Chưa kiểm chứng tại chỗ |
+| Phòng ngủ | Có | Đăng ký được nhưng camera ngắt kết nối khi PullMessages | Chưa kiểm chứng tại chỗ |
+
+Phòng ngủ trả thành công GetCapabilities, GetEventProperties, CreatePullPointSubscription và Unsubscribe; bước PullMessages ngắt kết nối. Đã thử kết nối HTTP riêng, giới hạn 10 thông báo/10 giây và SetSynchronizationPoint; vẫn chưa nhận được phản hồi PullMessages. Đây là kết quả kiểm tra, chưa kết luận nguyên nhân firmware/phần cứng. Nhận diện bằng hình, ghi và sao lưu của CameraHome vẫn độc lập với ONVIF.
