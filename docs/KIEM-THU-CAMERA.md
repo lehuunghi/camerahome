@@ -11,7 +11,11 @@ Trong Trực tiếp hoặc Quản trị → Camera, mỗi camera có bốn trạ
 
 Cảnh không có chuyển động không phải lỗi. “Đang nhận hình” không có nghĩa đã ghi hoặc sao lưu. Dấu thời gian ở bốn bước có ý nghĩa khác nhau; chỉ bước nhận diện/tạo video/sao lưu thể hiện lần tương ứng gần nhất. Khi không đọc được API, giao diện báo không đọc được trạng thái, không giữ màu xanh cũ.
 
-Bộ ghi tự khởi động lại FFmpeg nếu luồng ghi không tiến triển hơn 35 giây. Sau mất mạng, thời gian nối lại còn phụ thuộc camera, router và nhịp thử lại. Không thể bảo đảm không mất hình khi camera hoặc nguồn điện đã ngắt.
+Bộ ghi dừng FFmpeg nếu tệp đệm không tiến triển trong 15 giây. Sau khi dừng, bộ ghi thử mở lại sau 1, 2, 4 rồi tối đa 8 giây giữa các lần thử. Nếu dấu thời gian của một đoạn đã đóng nhảy quá xa so với lúc ghi tệp, bộ ghi dùng thời gian ghi tệp làm mốc ước tính và mở lại luồng của camera đó.
+
+Khi kho báo lỗi mạng, hệ thống thăm dò chính đích bị lỗi cách nhau 3 giây và đánh thức các tác vụ đang chờ ngay khi thăm dò thành công. Khi dịch vụ giới hạn API hoặc từ chối xác thực, hệ thống vẫn dùng thời gian chờ tăng dần. Video tiếp tục nằm trên máy chủ cho tới khi đích xác nhận.
+
+Một tiến trình Drive ưu tiên clip trong 15 phút gần nhất, tiến trình còn lại tiếp tục từ clip cũ nhất. Nếu đích vẫn xác nhận clip trong lúc xử lý các clip tồn, trạng thái hiển thị tiến độ sao lưu. Lỗi tải lên hoặc đích lâu không xác nhận vẫn hiện cảnh báo.
 
 ## ONVIF: kiểm tra kết nối và kiểm chứng chuyển động là hai việc khác nhau
 

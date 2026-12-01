@@ -43,6 +43,19 @@ class NativeIndexTests(unittest.TestCase):
             self.assertEqual(self.index.retry_disconnected('drive','drive:folder'),0)
             self.assertIsNone(self.index.next_copy('drive','drive:folder'))
 
+    def test_recent_backup_can_run_alongside_fifo_without_claiming_the_same_clip(self):
+        now = time.time()
+        older = []
+        for name, age in [('first.mp4', 3600), ('second.mp4', 1800)]:
+            file = self.root / name
+            file.write_bytes(b'video')
+            older.append(self.index.register(file, self.root, 'camera', now-age, 2))
+        self.index.enqueue('drive', 'drive:folder')
+        self.assertEqual(self.index.next_copy('drive', 'drive:folder')['path'], older[0])
+        self.assertEqual(self.index.next_copy('drive', 'drive:folder', recent_after=now-900)['path'], self.path)
+        self.assertEqual(self.index.next_copy('drive', 'drive:folder', recent_after=now-900)['path'], older[1])
+        self.assertIsNone(self.index.next_copy('drive', 'drive:folder'))
+
     def test_confirmed_drive_id_is_scoped_to_target_and_excludes_pending_or_expired(self):
         self.index.enqueue('drive','drive:folder')
         self.assertEqual(self.index.objects('drive','drive:folder'),{})
