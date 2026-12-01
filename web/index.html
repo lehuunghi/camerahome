@@ -296,7 +296,17 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <form id="purge-form" hidden><label>Nhập XOA TAT CA để xác nhận <input name="confirm" required autocomplete="off" pattern="XOA TAT CA"></label><button type="submit" id="purge-submit" class="danger">Xóa vĩnh viễn tất cả video</button></form>
 <p id="purge-result" role="status"></p></section></div><div id="admin-panel-accounts" role="tabpanel" aria-labelledby="admin-tab-accounts" hidden><section class="panel" id="accounts-panel" hidden><h2>Tài khoản và quyền</h2>
 <p class="notice">Chọn tài khoản để đổi mật khẩu, khóa hoặc sửa quyền. Tài khoản admin có toàn quyền và có thể đổi mật khẩu.</p>
-<ul id="account-list" class="clip-list"></ul>
+<ul id="account-list" class="clip-list"></ul><section id="diepthao-panel"><h3>Đăng nhập bằng DIEPTHAO ID</h3>
+<p class="notice">Xác thực tại id.diepthao.net; quyền camera vẫn theo tài khoản CameraHome được liên kết. Không liên kết bằng email hoặc tên đăng nhập của ID.</p>
+<form id="diepthao-form">
+<label class="check"><input name="enabled" type="checkbox"> Bật đăng nhập DIEPTHAO ID</label>
+<label>Client ID <input name="client_id" maxlength="256" autocomplete="off"></label>
+<label>Client secret <input name="client_secret" type="password" maxlength="2048" autocomplete="new-password" placeholder="Để trống để giữ bí mật đã lưu"></label>
+<label class="check"><input name="clear_secret" type="checkbox"> Xóa secret đã lưu (client công khai dùng PKCE)</label>
+<label>Callback <input name="callback" readonly></label>
+<label>Liên kết tài khoản <textarea name="bindings" rows="4" spellcheck="false" placeholder="sub-cua-DIEPTHAO-ID = ten-tai-khoan-CameraHome"></textarea></label>
+<p class="notice">Mỗi dòng: sub = tài khoản CameraHome. Lấy sub ổn định từ quản trị DIEPTHAO ID. Tạo tài khoản CameraHome và cấp quyền trước khi liên kết. Lưu cấu hình sẽ đăng xuất các phiên hiện có.</p>
+<button type="submit">Lưu đăng nhập DIEPTHAO ID</button><p id="diepthao-status" role="status"></p></form></section>
 <form id="account-form">
 <label>Tên đăng nhập <input name="user" required maxlength="32" pattern="[A-Za-z0-9_\-]{1,32}" autocomplete="off"></label>
 <label>Mật khẩu mới <input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password"></label>
@@ -1102,6 +1112,27 @@ function updateSourceSummary(){const source=el('recording-source');el('recording
 el('recording-source').onchange=()=>{updateSourceSummary();localStorage.setItem('recording-source',el('recording-source').value);resetReplay();showClips([]);clips();};
 day.onchange = () => {resetReplay();clips();}; filter.onchange = () => {resetReplay();el('recordings-title').textContent = filter.value ? 'Bản ghi · ' + cameraName(filter.value) : 'Bản ghi'; clips();}; el('refresh').onclick = refresh;
 const accountForm=el('account-form');
+const diepthaoForm=el('diepthao-form');
+async function loadDiepthao(){
+ try {const c=await read('/api/auth/diepthao'),f=diepthaoForm.elements;
+ f.enabled.checked=c.enabled;f.client_id.value=c.client_id;f.callback.value=c.callback_url;
+ f.client_secret.value='';f.client_secret.placeholder=c.secret_configured?'Đã có secret; để trống để giữ':'Client công khai dùng PKCE có thể để trống';
+ f.bindings.value=Object.entries(c.bindings).map(([sub,user])=>sub+' = '+user).join('\n');
+ }catch{el('diepthao-status').textContent='Không tải được cấu hình đăng nhập.';}
+}
+diepthaoForm.onsubmit=async event=>{
+ event.preventDefault();const f=diepthaoForm.elements,b=diepthaoForm.querySelector('button');b.disabled=true;
+ try {const bindings={};for(const line of f.bindings.value.split('\n')){
+ if(!line.trim())continue;const at=line.lastIndexOf(' = ');
+ if(at<1)throw new Error('Mỗi dòng cần theo mẫu: sub = tài khoản CameraHome');
+ const sub=line.slice(0,at).trim(),user=line.slice(at+3).trim();
+ if(Object.hasOwn(bindings,sub))throw new Error('Sub bị lặp.');
+ Object.defineProperty(bindings,sub,{value:user,enumerable:true});}
+ const r=await fetch('/api/auth/diepthao',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:f.enabled.checked,client_id:f.client_id.value,client_secret:f.client_secret.value,clear_secret:f.clear_secret.checked,bindings})});
+ if(!r.ok)throw new Error(await r.text());f.client_secret.value='';location.replace('/login');
+ }catch(error){el('diepthao-status').textContent=error.message;}finally{b.disabled=false;}
+};
+
 function renderAccountCameras(checked) {
   const container=el('account-cameras');
   const selected=new Set(checked||[...container.querySelectorAll('input:checked')].map(input=>input.value));
@@ -1346,7 +1377,7 @@ async function initializePage(){
   el('purge-panel').hidden=!session.admin;
   applySiteName(session.site_name);
   if(session.admin){el('site-form').elements.name.value=session.site_name||'CameraHome';pollPurge();pollRangeDelete();}
-  if (session.admin) {accountForm.elements.password.required=true;accountsList();}
+  if (session.admin) {accountForm.elements.password.required=true;accountsList();loadDiepthao();}
   if (!allowed('live')) el('live-empty').textContent='Tài khoản không được cấp quyền xem trực tiếp.';
   selectNav();
   if (currentView!=='live') refresh();

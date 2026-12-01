@@ -86,3 +86,7 @@ docker compose -p camerahome -f deploy/native.compose.yaml run --rm --no-deps \
 ```
 
 `deploy/native-install.sh` và script ghép Frigate cũ chỉ là công cụ lịch sử; không dùng chúng cho cài mới. Chi tiết bộ ghi hiện tại: [engine/README.md](engine/README.md).
+
+### Đăng nhập DIEPTHAO ID
+
+Hỗ trợ OpenID Connect và PKCE qua `id.diepthao.net`, cấu hình tại **Quản trị → Tài khoản**. Xem [hướng dẫn tích hợp](docs/DIEPTHAO-ID.md).

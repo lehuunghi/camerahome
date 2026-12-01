@@ -5,6 +5,7 @@ mod recording_path;
 mod drive;
 mod mac;
 mod accounts;
+mod diepthao_id;
 use axum::{extract::{Extension, Query, State}, http::{header, StatusCode}, response::{Html, IntoResponse}, routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -155,6 +156,7 @@ async fn main() {
         .merge(manage::routes())
         .merge(cloud::routes())
         .merge(accounts::routes())
+        .merge(diepthao_id::routes())
         .route("/", get(|| async { Html(include_str!("../web/index.html")) }))
         .route("/assets/be-vietnam-pro-400.ttf",get(||async{([(header::CONTENT_TYPE,"font/ttf"),(header::CACHE_CONTROL,"public, max-age=31536000, immutable")],include_bytes!("../web/fonts/be-vietnam-pro-400.ttf").as_slice())}))
         .route("/assets/be-vietnam-pro-600.ttf",get(||async{([(header::CONTENT_TYPE,"font/ttf"),(header::CACHE_CONTROL,"public, max-age=31536000, immutable")],include_bytes!("../web/fonts/be-vietnam-pro-600.ttf").as_slice())}))

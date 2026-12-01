@@ -80,7 +80,7 @@ pub async fn authorize(mut request: Request, next: Next) -> Response {
     }
     let path = request.extensions().get::<axum::extract::OriginalUri>()
         .map_or_else(|| request.uri().path(), |original| original.0.path());
-    if matches!((request.method().as_str(),path),("GET"|"HEAD","/assets/be-vietnam-pro-400.ttf"|"/assets/be-vietnam-pro-600.ttf")|("GET","/login")|("POST","/api/login")|("POST","/api/logout")) {
+    if matches!((request.method().as_str(),path),("GET"|"HEAD","/assets/be-vietnam-pro-400.ttf"|"/assets/be-vietnam-pro-600.ttf")|("GET","/login"|"/auth/diepthao/callback")|("POST","/auth/diepthao/start")|("POST","/api/login")|("POST","/api/logout")) {
         return next.run(request).await;
     }
     let sid = session_cookie(headers);
@@ -190,7 +190,7 @@ static VERIFY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 const COOKIE: &str = "__Host-camerahome";
 const SESSION_TTL: u64 = 400*24*60*60;
 
-fn equal(a:&str,b:&str)->bool {
+pub(crate) fn equal(a:&str,b:&str)->bool {
     a.len()==b.len() && a.bytes().zip(b.bytes()).fold(0u8,|diff,(x,y)|diff|(x^y))==0
 }
 fn session_cookie(headers:&HeaderMap)->Option<String> {
@@ -215,7 +215,7 @@ async fn revoke(user:&str)->Result<(),Problem> {
     persist_sessions(&items).await
 }
 async fn login_page() -> impl IntoResponse {
-    ([(header::CACHE_CONTROL,"no-store")],Html(include_str!("../web/login.html").replace("CameraHome",&escape_html(&site_name().await))))
+    ([(header::CACHE_CONTROL,"no-store")],Html(include_str!("../web/login.html").replace("CameraHome",&escape_html(&site_name().await)).replace("<!--DIEPTHAO_LOGIN-->",if crate::diepthao_id::enabled().await {r#"<form method="post" action="/auth/diepthao/start"><button type="submit">Đăng nhập bằng DIEPTHAO ID</button></form>"#}else{""})))
 }
 #[derive(Deserialize)]
 struct Login {user:String,password:String}
@@ -241,13 +241,17 @@ async fn login(headers:HeaderMap,Json(data):Json<Login>)->Result<Response,Proble
     let salt=hash.and_then(|value|value.strip_prefix("$6$")?.split_once('$')).map(|(salt,_)|salt);
     let computed=hash_with_salt(&data.password,Some(salt.unwrap_or("camerahomeDummy"))).await?;
     if !enabled || !hash.is_some_and(|expected|equal(expected,&computed)) {return Err(bad);}
+    create_session(&headers,data.user).await
+}
+
+pub(crate) async fn create_session(headers:&HeaderMap,user:String)->Result<Response,Problem>{
     let mut bytes=[0u8;32];getrandom::fill(&mut bytes).map_err(|_|internal())?;
     let id=bytes.iter().map(|v|format!("{v:02x}")).collect::<String>();
     let mut sessions=sessions().await?;
     sessions.retain(|_,(_,expiry)|*expiry>epoch());
     if let Some(old)=session_cookie(&headers) {sessions.remove(&old);}
     if sessions.len()>=4096 {return Err((StatusCode::SERVICE_UNAVAILABLE,"Thử lại sau."));}
-    sessions.insert(id.clone(),(data.user,epoch()+SESSION_TTL));
+    sessions.insert(id.clone(),(user,epoch()+SESSION_TTL));
     persist_sessions(&sessions).await?;
     let cookie=session_header(&id);
     Ok(([(header::SET_COOKIE,cookie),(header::CACHE_CONTROL,"no-store".to_owned())],StatusCode::NO_CONTENT).into_response())
@@ -304,7 +308,7 @@ async fn hash_with_salt(password:&str,salt:Option<&str>)->Result<String,Problem>
     Ok(hash)
 }
 
-async fn atomic_write(path: &str, value: &[u8], mode: u32, group: Option<u32>) -> Result<(), Problem> {
+pub(crate) async fn atomic_write(path: &str, value: &[u8], mode: u32, group: Option<u32>) -> Result<(), Problem> {
     let temp = format!("{path}.staged");
     fs::write(&temp,value).await.map_err(|_| internal())?;
     fs::set_permissions(&temp,std::fs::Permissions::from_mode(mode)).await.map_err(|_| internal())?;
@@ -434,8 +438,20 @@ async fn save_site(State(app):State<App>,Extension(user):Extension<Principal>,he
   assert!(!permits(&p,&Method::POST,"/api/cameras/bep/name"));
   assert!(!permits(&p,&Method::POST,"/api/recordings/delete"));
   assert!(!permits(&p,&Method::GET,"/api/storage"));
+  assert!(!permits(&p,&Method::GET,"/api/auth/diepthao"));
+  assert!(!permits(&p,&Method::POST,"/api/auth/diepthao"));
   assert!(!permits(&p,&Method::POST,"/api/storage/r2"));
   assert!(!permits(&p,&Method::GET,"/api/cloud/media/r2/2026-11-22/07/../01.02.mp4"));
  }
 }
 
+
+
+pub(crate) async fn sso_user_allowed(user:&str)->bool {
+    if !valid_user(user){return false;}
+    if user=="admin" {return fs::read_to_string(USERS).await.is_ok_and(|raw|raw.lines().any(|line|line.starts_with("admin:")));}
+    directory().await.is_ok_and(|items|items.get(user).is_some_and(|a|a.enabled))
+}
+pub(crate) async fn revoke_all()->Result<(),Problem>{
+    let mut items=sessions().await?;items.clear();persist_sessions(&items).await
+}
