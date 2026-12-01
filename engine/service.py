@@ -46,6 +46,9 @@ CONFIG_LOCK = asyncio.Lock()
 STREAM_IO_TIMEOUT = 8
 FRAME_TIMEOUT = 12
 CAPTURE_STALL_TIMEOUT = 15
+SEGMENT_DECISION_DELAY = 10
+CLIP_IDLE_DELAY = 20
+CLIP_MAX_LENGTH = 178
 WORKER_MAX_RETRY = 8
 BACKUP_PROBE_INTERVAL = 3
 BACKUP_PROBE_TIMEOUT = 5
@@ -302,6 +305,38 @@ def segment_times(session_at, offsets, modified):
     return modified - min(end-start, CAPTURE_STALL_TIMEOUT), modified, True
 
 
+def continues_clip(previous, following):
+    return (Path(previous['path']).parent == Path(following['path']).parent
+            and following['start'] - previous['end'] <= 2)
+
+
+def ready_clip_batches(selected, buffered, now):
+    batch = []
+    for row in selected:
+        if batch and (not continues_clip(batch[-1], row) or row['end']-batch[0]['start'] > CLIP_MAX_LENGTH):
+            yield batch
+            batch = []
+        batch.append(row)
+    if not batch:
+        return
+
+    start = batch[0]['start']
+    last = batch[-1]
+    if last['end'] - start >= CLIP_MAX_LENGTH:
+        yield batch
+        return
+
+    # A closed, contiguous segment can still be waiting for its event check.
+    # Wait for that decision unless including it would exceed the clip limit.
+    for row in buffered:
+        if last['start'] <= row['start'] and last['end'] < row['end'] <= now + CAPTURE_STALL_TIMEOUT and continues_clip(last, row):
+            if row['end'] - start > CLIP_MAX_LENGTH:
+                yield batch
+            return
+    if now - last['end'] >= CLIP_IDLE_DELAY:
+        yield batch
+
+
 async def collect():
     global COLLECTOR_AT
     """CSV contains only closed TS segments. Recover these sessions after a restart."""
@@ -335,20 +370,16 @@ async def collect():
                 cameras = [r[0] for r in db.execute("SELECT DISTINCT camera FROM segments WHERE state IN ('buffer','selected')")]
             for camera in cameras:
                 with INDEX.connect() as db:
-                    rows = db.execute("SELECT * FROM segments WHERE camera=? AND state='buffer' AND end<? ORDER BY start", (camera,now-10)).fetchall()
+                    rows = db.execute("SELECT * FROM segments WHERE camera=? AND state='buffer' AND end<? ORDER BY start", (camera,now-SEGMENT_DECISION_DELAY)).fetchall()
                     for row in rows:
                         if INDEX.active(camera,row['start'],row['end'],kinds=tuple(k for k,on in zip(('motion','crying'),selected_mode(config()['cameras'].get(camera,{}))) if on)):
                             db.execute("UPDATE segments SET state='selected' WHERE path=?",(row['path'],))
                         else:
                             Path(row['path']).unlink(missing_ok=True)
                             db.execute("DELETE FROM segments WHERE path=?",(row['path'],))
-                    selected = [dict(r) for r in db.execute("SELECT * FROM segments WHERE camera=? AND state='selected' ORDER BY start", (camera,))]
-                batch=[]
-                for row in selected:
-                    if batch and (Path(row['path']).parent!=Path(batch[-1]['path']).parent or row['start']-batch[-1]['end']>2 or row['end']-batch[0]['start']>178):
-                        await export_pending(camera,batch);batch=[]
-                    batch.append(row)
-                if batch and now-batch[-1]['end']>15:
+                    selected = [dict(r) for r in db.execute("SELECT * FROM segments WHERE camera=? AND state='selected' ORDER BY start,end,path", (camera,))]
+                    buffered = db.execute("SELECT path,start,end FROM segments WHERE camera=? AND state='buffer' ORDER BY start,end,path", (camera,)).fetchall()
+                for batch in ready_clip_batches(selected, buffered, now):
                     await export_pending(camera,batch)
             with INDEX.connect() as db:
                 for row in db.execute("SELECT path FROM segments WHERE state='done'").fetchall():
