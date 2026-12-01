@@ -191,6 +191,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 .pipeline-full{font-size:.6rem}.pipeline-step time{font-size:.55rem}
 .card .camera-meta{grid-template-columns:minmax(0,1fr) auto auto}
 #live .monitor-tools{gap:6px}#live .tool-group{gap:2px}#live .tool-group+.tool-group{padding-left:2px}@media(max-width:680px){#live .monitor-tools{gap:4px}}
+@media(max-width:680px){#live .monitor-tools{flex-wrap:nowrap;gap:2px;overflow-x:auto}#live .tool-group{flex:0 0 auto;gap:0}#live .tool-group+.tool-group{padding-left:0}#live .monitor-tools .icon-button{flex:0 0 28px;width:28px;min-width:28px;min-height:36px;padding:4px 3px}#live .monitor-tools .icon-button svg{width:18px;height:18px}}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -203,7 +204,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <div class="video-frame" id="live-frame"><button class="fullscreen-close icon-button" type="button" aria-label="Thoát toàn màn hình">×</button><div class="fullscreen-surface"><video id="live-video" muted autoplay playsinline></video></div></div>
 <div class="monitor-tools">
 <div class="tool-group"><button id="live-reconnect" type="button">Kết nối lại</button><button id="live-sound" type="button">Bật tiếng</button><button id="live-fullscreen" type="button">Toàn màn hình</button><button id="live-quality" type="button" value="low" aria-pressed="false" aria-label="Chế độ tiết kiệm. Chuyển sang HD 1080p">HD</button></div>
-<div class="tool-group"><button id="live-zoom-out" type="button">Thu nhỏ</button><button id="live-zoom-in" type="button">Phóng to</button><button id="live-zoom-reset" type="button">Đặt lại zoom</button></div>
+<div class="tool-group"><button id="live-zoom-out" type="button">Thu nhỏ</button><button id="live-zoom-in" type="button">Phóng to</button></div>
 <div class="tool-group" id="ptz-controls" hidden><button type="button" id="ptz-left">Xoay trái</button><button type="button" id="ptz-up">Xoay lên</button><button type="button" id="ptz-down">Xoay xuống</button><button type="button" id="ptz-right">Xoay phải</button></div>
 </div>
 <p id="live-state" role="status"></p><p id="ptz-status" role="status"></p>
@@ -361,7 +362,7 @@ const buttonIcons={
 for (const prefix of ['live','replay']) {
   buttonIcons[prefix+'-zoom-in']=['+','Phóng to'];
   buttonIcons[prefix+'-zoom-out']=['−','Thu nhỏ'];
-  buttonIcons[prefix+'-zoom-reset']=['1×','Đặt lại zoom'];
+  if(prefix==='replay')buttonIcons[prefix+'-zoom-reset']=['1×','Đặt lại zoom'];
 }
 for (const [id,[glyph,label]] of Object.entries(buttonIcons)) setIcon(el(id),glyph,label);
 for (const [id,glyph,label] of [['camera-form','+','Thêm camera'],['settings-form','✓','Lưu thay đổi'],['drive-form','↗','Kết nối Google Drive']]) {
@@ -901,7 +902,7 @@ function zoomControls(prefix, frame, video) {
   }
   function change(amount) {scale=Math.max(1,Math.min(4,scale+amount));render();}
   function reset() {scale=1;x=0;y=0;drag=null;render();}
-  plus.onclick=()=>change(.5);minus.onclick=()=>change(-.5);el(prefix+'-zoom-reset').onclick=reset;
+  plus.onclick=()=>change(.5);minus.onclick=()=>change(-.5);const resetButton=el(prefix+'-zoom-reset');if(resetButton)resetButton.onclick=reset;
   frame.addEventListener('pointerdown',event=>{
     if (scale<=1 || event.button!==0 || drag || event.target.closest('button,input,select,#replay-controls')) return;
     drag={id:event.pointerId,left:event.clientX-x,top:event.clientY-y};
