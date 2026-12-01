@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'engine'))
 HAS_CV=bool(importlib.util.find_spec('cv2'))
@@ -70,6 +71,35 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
         output=next(service.ROOT.rglob('*.mp4'))
         info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(output)]))
         self.assertTrue(any(s['codec_type']=='audio' and s['codec_name']=='aac' for s in info['streams']))
+
+    async def test_export_retries_missing_audio_sample_rate_before_indexing(self):
+        service = self.service
+        source = service.SPOOL / 'sample.ts'
+        source.touch()
+        start = 1795860000.
+        rows = [{'path': str(source), 'start': start, 'end': start + 1}]
+        with service.INDEX.connect() as db:
+            db.execute(
+                'INSERT INTO segments(path,camera,start,end,state) VALUES(?,?,?,?,?)',
+                (str(source), 'test', start, start + 1, 'selected'),
+            )
+
+        async def recover_audio(playlist, temporary, options):
+            if options == ['-c:a', 'copy']:
+                temporary.write_bytes(b'incomplete output')
+                return 1, b'[mp4] sample rate not set'
+            self.assertEqual(options, ['-c:a', 'aac', '-ar', '48000'])
+            self.assertFalse(temporary.exists())
+            temporary.write_bytes(b'recovered clip')
+            return 0, b''
+
+        with patch.object(service, 'remux_clip', new=AsyncMock(side_effect=recover_audio)) as remux:
+            await service.export_segments('test', rows)
+
+        self.assertEqual(remux.await_count, 2)
+        self.assertEqual(next(service.ROOT.rglob('*.mp4')).read_bytes(), b'recovered clip')
+        with service.INDEX.connect() as db:
+            self.assertEqual(db.execute('SELECT state FROM segments').fetchone()[0], 'done')
 
     async def test_drive_streams_from_r2_without_local_spool(self):
         import hashlib
