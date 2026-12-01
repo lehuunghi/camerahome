@@ -7,9 +7,11 @@ def health(index, states, cameras, policy, targets, now, started, recording, mod
         clips={k:r['at'] for k,r in clip_rows.items()}
         segments={r['camera']:dict(r) for r in db.execute("SELECT camera,max(end) at,min(CASE WHEN state='selected' THEN start END) selected FROM segments GROUP BY camera")}
         copies={}
+        source_confirmed={}
         for source,remote in targets.items():
             for r in db.execute("SELECT c.camera,sum(q.state IS NULL OR q.state IN ('pending','uploading','error')) pending,sum(q.state='error') errors,min(CASE WHEN q.state IS NULL OR q.state IN ('pending','uploading','error') THEN c.at END) oldest,max(CASE WHEN q.state='done' THEN q.confirmed END) confirmed FROM clips c LEFT JOIN copies q ON c.path=q.path AND q.source=? AND q.target=? WHERE c.at>=? GROUP BY c.camera",(source,remote['target'],now-remote['retention_seconds'] if remote.get('retention_seconds') else 0)):
                 copies.setdefault(r['camera'],{})[source]=dict(r)
+                source_confirmed[source]=max(source_confirmed.get(source,0),r['confirmed'] or 0)
     def step(level,message,at=None):return {'level':level,'message':message,'at':at}
     for camera,cfg in cameras.items():
         s=states.get(camera,{})
@@ -37,10 +39,16 @@ def health(index, states, cameras, policy, targets, now, started, recording, mod
         details=copies.get(camera,{})
         if targets:
             pending=sum(x['pending'] or 0 for x in details.values());errors=sum(x['errors'] or 0 for x in details.values())
-            oldest=min((x['oldest'] for x in details.values() if x['oldest']),default=now)
+            delayed_sources=[source for source,x in details.items() if x['oldest'] and now-x['oldest']>300]
+            stalled=any(now-source_confirmed[source]>300 for source in delayed_sources)
             confirmed=max((x['confirmed'] or 0 for x in details.values()),default=0) or None
             backup=step('ok' if confirmed else 'idle','Đã xác nhận sao lưu' if confirmed else 'Chờ video để sao lưu',confirmed)
-            if pending:backup=step('warning' if errors or now-oldest>300 else 'working',f'{pending} lượt đang chờ'+(' · có lỗi, đang thử lại' if errors else ' · chậm quá 5 phút' if now-oldest>300 else ''),confirmed)
+            if pending:
+                message=f'{pending} lượt chờ sao lưu'
+                if errors: message+=' · có lỗi, đang thử lại'
+                elif stalled: message+=' · chưa xác nhận clip mới trong 5 phút'
+                elif delayed_sources: message+=' · đang xử lý các clip tồn'
+                backup=step('warning' if errors or stalled else 'working',message,confirmed)
         steps={'image':image,'detection':detect,'recording':record,'backup':backup}
         result[camera]={'steps':steps,'alerts':[v['message'] for v in steps.values() if v['level']=='warning'],'onvif':s.get('onvif',{'state':'checking'}),'backup_sources':{k:{key:v[key] for key in ('pending','errors','confirmed')} for k,v in details.items()}}
     return result

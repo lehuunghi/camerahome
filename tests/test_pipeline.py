@@ -31,6 +31,20 @@ class PipelineTests(unittest.TestCase):
         path=self.clip();self.index.enqueue('drive','target');self.index.complete(path,'drive','target')
         h=self.run_health({'drive':{'target':'target'}});self.assertEqual(h['steps']['backup']['level'],'ok');self.assertTrue(h['steps']['backup']['at'])
         self.assertEqual(self.run_health()['steps']['backup']['level'],'disabled')
+    def test_old_queue_is_working_while_drive_confirms_and_warns_on_errors(self):
+        waiting = self.clip(9500)
+        confirmed = self.root / 'confirmed.mp4'
+        confirmed.write_bytes(b'media')
+        path = self.index.register(confirmed, self.root, 'bep', 9950, 5)
+        self.index.enqueue('drive', 'target')
+        with self.index.connect() as db:
+            db.execute("UPDATE copies SET state='done',confirmed=? WHERE path=?", (self.now-10,path))
+        targets = {'drive': {'target': 'target'}}
+        state = self.run_health(targets)['steps']['backup']
+        self.assertEqual(state['level'], 'working')
+        self.assertIn('clip tồn', state['message'])
+        self.index.fail(waiting, 'drive', 'target', 0, 'API error')
+        self.assertEqual(self.run_health(targets)['steps']['backup']['level'], 'warning')
     def test_config_reload_gets_a_new_camera_startup_grace(self):
         self.states['bep'].update(started_at=9999,last_frame=0,motion_checked_at=0)
         self.assertEqual(self.run_health()['steps']['image']['level'],'starting')

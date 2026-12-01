@@ -5,6 +5,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import shutil
 import signal
@@ -35,12 +36,21 @@ TASKS = {}
 INDEX = None
 DELETE_ACTIVE=False
 ACTIVE_TRANSFERS=set()
+BACKUP_RETRY_AT={}
 MODEL_OK = False
 STARTED_AT=time.time()
 COLLECTOR_AT=0
 ONVIF_REQUESTED={}
 EXPORT_LOCK = asyncio.Lock()
 CONFIG_LOCK = asyncio.Lock()
+STREAM_IO_TIMEOUT = 8
+FRAME_TIMEOUT = 12
+CAPTURE_STALL_TIMEOUT = 15
+WORKER_MAX_RETRY = 8
+BACKUP_PROBE_INTERVAL = 3
+BACKUP_PROBE_TIMEOUT = 5
+BACKUP_NETWORK_COOLDOWN = 12
+RECENT_DRIVE_WINDOW = 15 * 60
 
 
 _CONFIG_CACHE=None
@@ -67,7 +77,7 @@ def can_record():
 
 def ffmpeg(source):
     return ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-threads', '1', '-filter_threads','1','-filter_complex_threads','1',
-            '-rtsp_transport', 'tcp', '-timeout', '15000000', '-i', f'{RTSP}/{source}']
+            '-rtsp_transport', 'tcp', '-timeout', str(STREAM_IO_TIMEOUT * 1000000), '-i', f'{RTSP}/{source}']
 
 
 async def spawn(args, pipe=False):
@@ -100,7 +110,7 @@ async def motion(camera):
     detector=MotionDetector()
     try:
         while True:
-            raw=await asyncio.wait_for(proc.stdout.readexactly(320*180*3),20)
+            raw=await asyncio.wait_for(proc.stdout.readexactly(320*180*3),FRAME_TIMEOUT)
             frame=np.frombuffer(raw,np.uint8).reshape(180,320,3)
             STATUS[camera]['last_frame']=time.time()
             STATUS[camera].pop('motion_error',None)
@@ -142,7 +152,7 @@ async def crying(camera):
     consecutive = 0
     try:
         while True:
-            raw = await asyncio.wait_for(proc.stdout.readexactly(model.samples*2), 20)
+            raw = await asyncio.wait_for(proc.stdout.readexactly(model.samples*2), FRAME_TIMEOUT)
             audio = np.frombuffer(raw, '<i2').astype(np.float32)/32768
             STATUS[camera]['last_audio'] = time.time()
             # Feed original audio to the classifier; listening denoise is separate.
@@ -210,54 +220,85 @@ async def export_segments(camera, rows):
 
 
 async def export_pending(camera, rows):
+    global COLLECTOR_AT
     try:
         await export_segments(camera, rows)
     except (OSError, RuntimeError, asyncio.TimeoutError) as error:
         print(f'collector: clip pending for {camera} ({type(error).__name__})', flush=True)
+    finally:
+        COLLECTOR_AT = time.time()
 
 
 async def capture(camera):
+    status = STATUS[camera]
+    enabled = can_record()
+    if not enabled or shutil.disk_usage(SPOOL).free < 2*1024**3:
+        status['record_status'] = 'paused' if not enabled else 'disk_full'
+        return
     directory = SPOOL/camera/uuid.uuid4().hex
     directory.mkdir(parents=True)
     began = time.time()
     (directory/'session.json').write_text(json.dumps({'camera': camera, 'at': began}))
+    status['capture_session'] = directory.name
+    status.pop('capture_restart', None)
+    last_write = 0
+    last_progress = time.monotonic()
     proc = await spawn(ffmpeg(camera)+['-map','0:v:0','-map','0:a:0?','-c:v','copy','-c:a','aac','-b:a','48k','-ac','1','-threads','1',
         '-f','segment','-segment_time','5','-segment_format','mpegts','-reset_timestamps','1',
         '-segment_list',str(directory/'segments.csv'),str(directory/'%09d.ts')])
     try:
         while proc.returncode is None:
-            if not can_record() or shutil.disk_usage(SPOOL).free < 2*1024**3:
-                STATUS[camera]['record_status'] = 'paused' if not can_record() else 'disk_full'
+            enabled = can_record()
+            if not enabled or shutil.disk_usage(SPOOL).free < 2*1024**3:
+                status['record_status'] = 'paused' if not enabled else 'disk_full'
                 return
-            STATUS[camera]['record_status'] = 'buffering'
-            latest=began
+            status['record_status'] = 'buffering'
+            if status.get('capture_restart') == directory.name:
+                raise RuntimeError('recording timestamp advanced beyond wall clock')
+            latest = last_write
             for file in directory.glob('*.ts'):
-                try:latest=max(latest,file.stat().st_mtime)
+                try:latest=max(latest,file.stat().st_mtime_ns)
                 except FileNotFoundError:pass
-            if time.time()-latest>35:
+            if latest != last_write:
+                last_write = latest
+                last_progress = time.monotonic()
+                status.pop('capture_error', None)
+            if time.monotonic() - last_progress >= CAPTURE_STALL_TIMEOUT:
                 raise RuntimeError('recording stream stalled')
             await asyncio.sleep(1)
+        raise RuntimeError('recording process exited')
     finally:
         await stop(proc)
 
 
 async def supervise(camera, worker):
-    delay = 2
+    delay = 1
     while True:
         started=time.monotonic()
         try:
             if worker == capture and not can_record():
                 STATUS[camera]['record_status'] = 'paused'
-                await asyncio.sleep(2)
+                await asyncio.sleep(1)
                 continue
             await worker(camera)
         except asyncio.CancelledError:
             raise
         except Exception:
             STATUS[camera][worker.__name__+'_error'] = int(time.time())
-        if time.monotonic()-started>=30: delay=2
+        if time.monotonic()-started>=30: delay=1
         await asyncio.sleep(delay)
-        delay = min(30, delay*2)
+        delay = min(WORKER_MAX_RETRY, delay*2)
+
+
+def segment_times(session_at, offsets, modified):
+    start, end = (session_at + float(value) for value in offsets)
+    if not (math.isfinite(start) and math.isfinite(end) and start <= end):
+        raise ValueError('invalid recording timestamps')
+    if end <= modified + CAPTURE_STALL_TIMEOUT:
+        return start, end, False
+    # A forward PTS jump can put hours of footage in the future. The closed
+    # file's write time provides a wall-clock anchor for the affected segment.
+    return modified - min(end-start, CAPTURE_STALL_TIMEOUT), modified, True
 
 
 async def collect():
@@ -278,8 +319,15 @@ async def collect():
                         continue
                     path = Path(row[0])
                     if not path.is_absolute(): path = file.parent/path
-                    if path.parent != file.parent or not path.exists(): continue
-                    start, end = session['at']+float(row[1]), session['at']+float(row[2])
+                    if path.parent != file.parent: continue
+                    try:
+                        start, end, jumped = segment_times(session['at'], row[1:], path.stat().st_mtime)
+                    except (FileNotFoundError, KeyError, ValueError, TypeError):
+                        continue
+                    status = STATUS.get(camera, {})
+                    if jumped and status.get('capture_session') == file.parent.name and status.get('capture_restart') != file.parent.name:
+                        status['capture_restart'] = file.parent.name
+                        print(f'collector: corrected timestamp and restarting capture for {camera}', flush=True)
                     with INDEX.connect() as db:
                         db.execute('INSERT OR IGNORE INTO segments(path,camera,start,end) VALUES(?,?,?,?)', (str(path),camera,start,end))
             with INDEX.connect() as db:
@@ -318,7 +366,7 @@ async def collect():
 
 
 def cloud_command(remote, args):
-    cmd=['rclone','--config',remote['config'],'--contimeout','10s','--timeout','60s','--retries','1','--low-level-retries','3']
+    cmd=['rclone','--config',remote['config'],'--contimeout','5s','--timeout','12s','--retries','1','--low-level-retries','2']
     if remote['target'].startswith('drive:'):
         cmd += ['--tpslimit','1','--tpslimit-burst','1','--drive-pacer-min-sleep','1s','--drive-pacer-burst','1','--drive-chunk-size','32M']
     return cmd+args
@@ -329,7 +377,7 @@ class NetworkCloudError(CloudError):pass
 
 def network_cloud_failure(stderr):
     text=stderr.decode(errors="replace").lower()
-    return any(term in text for term in ("no such host","temporary failure in name resolution","network is unreachable","connection refused","connection reset","connection timed out","i/o timeout","tls handshake timeout","context deadline exceeded","unexpected eof"))
+    return any(term in text for term in ("no such host","temporary failure in name resolution","network is unreachable","no route to host","connection refused","connection reset","connection timed out","i/o timeout","tls handshake timeout","context deadline exceeded","unexpected eof","broken pipe"))
 
 def safe_cloud_error(stderr):
     text=stderr.decode(errors='replace').lower()
@@ -343,14 +391,14 @@ async def cloud(remote,args,source,timeout=300):
     proc=await asyncio.create_subprocess_exec(*cloud_command(remote,args),env={**os.environ,**remote['env']},
                                              stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
     work=asyncio.create_task(proc.communicate())
-    started=time.monotonic()
+    deadline = time.monotonic() + timeout
     try:
         while not work.done():
-            await asyncio.sleep(.5)
+            await asyncio.wait({work}, timeout=min(.5, max(0, deadline-time.monotonic())))
             _,targets=destination_targets(DATA)
             if paused() or source not in targets or targets[source]['target']!=remote['target']:
                 raise RuntimeError('backup paused')
-            if time.monotonic()-started>timeout:
+            if not work.done() and time.monotonic() >= deadline:
                 raise NetworkCloudError('Mất kết nối kho lưu trữ; tự thử lại khi kết nối phục hồi.')
         result,stderr=await work
         if proc.returncode:
@@ -410,19 +458,20 @@ async def recover_backup(source):
             _,targets=destination_targets(DATA)
             remote=targets.get(source)
             if remote and not paused() and INDEX.retry_disconnected(source,remote['target'],probe_only=True):
-                await cloud(remote,['lsjson',remote['target'],'--stat'],source,timeout=8)
+                await cloud(remote,['lsjson',remote['target'],'--stat'],source,timeout=BACKUP_PROBE_TIMEOUT)
                 # Recheck settings after the network await. Never revive a disabled target.
                 _,current=destination_targets(DATA)
                 if not paused() and source in current and current[source]['target']==remote['target']:
                     INDEX.retry_disconnected(source,remote['target'])
+                    BACKUP_RETRY_AT.pop((source, remote['target']), None)
         except asyncio.CancelledError:
             raise
         except Exception:
             pass  # Keep originals and existing retry deadlines until the probe succeeds.
-        await asyncio.sleep(10)
+        await asyncio.sleep(BACKUP_PROBE_INTERVAL)
 
 
-async def uploader(source):
+async def uploader(source, prioritize_recent=False):
     last_enqueue=0
     while True:
         row=None
@@ -433,7 +482,11 @@ async def uploader(source):
                 cutoff=time.time()-remote['retention_seconds'] if remote['retention_seconds'] else 0
                 if time.monotonic()-last_enqueue>=3:
                     INDEX.enqueue(source,remote['target'],cutoff);last_enqueue=time.monotonic()
-                row=INDEX.next_copy(source,remote['target'],targets['r2']['target'] if source=='drive' and 'r2' in targets else None)
+                key=(source,remote['target'])
+                if time.monotonic() >= BACKUP_RETRY_AT.get(key, 0):
+                    BACKUP_RETRY_AT.pop(key, None)
+                    row=INDEX.next_copy(source,remote['target'],targets['r2']['target'] if source=='drive' and 'r2' in targets else None,
+                                        recent_after=time.time()-RECENT_DRIVE_WINDOW if prioritize_recent else None)
                 if row:
                     ACTIVE_TRANSFERS.add(asyncio.current_task())
                     try:await transfer(source,row,remote,targets)
@@ -443,6 +496,8 @@ async def uploader(source):
             raise
         except Exception as error:
             if row:
+                if isinstance(error, NetworkCloudError):
+                    BACKUP_RETRY_AT[key] = time.monotonic() + BACKUP_NETWORK_COOLDOWN
                 reason=str(error) if isinstance(error,CloudError) else 'Chưa xác nhận sao lưu; giữ video và tự thử lại.'
                 INDEX.fail(row['path'],source,remote['target'],row['attempts'],reason)
                 (DATA/(source+'-status')).write_text(f'{reason}|{int(time.time())}')
@@ -650,7 +705,8 @@ async def startup(app):
     try: CryModel();MODEL_OK=True
     except Exception: print('cry model unavailable; cry health is not ready',flush=True)
     await restart_cameras(config())
-    app['workers']=[asyncio.create_task(recover_backup(s)) for s in ['r2','drive']]+[asyncio.create_task(f()) for f in [collect,retention,import_archives]]+[asyncio.create_task(uploader(s)) for s in ['r2','drive','drive']]
+    app['workers']=[asyncio.create_task(recover_backup(s)) for s in ['r2','drive']]+[asyncio.create_task(f()) for f in [collect,retention,import_archives]]+[asyncio.create_task(uploader(s)) for s in ['r2','drive']]
+    app['workers'].append(asyncio.create_task(uploader('drive', prioritize_recent=True)))
 
 
 async def cleanup(app):

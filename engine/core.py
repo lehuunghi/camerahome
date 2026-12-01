@@ -71,14 +71,18 @@ class Index:
             db.execute('''INSERT OR IGNORE INTO copies(path,source,target)
               SELECT path,?,? FROM clips WHERE at>=?''', (source, target, cutoff))
 
-    def next_copy(self, source, target, r2_first=None):
+    def next_copy(self, source, target, r2_first=None, recent_after=None):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             gate=" AND EXISTS (SELECT 1 FROM copies r WHERE r.path=q.path AND r.source='r2' AND r.target=? AND (r.state='done' OR (r.state='deleted' AND c.deleted_local=0)))" if r2_first else ""
             params=[source,target,time.time()]+([r2_first] if r2_first else [])
+            order = 'c.at, c.path'
+            if recent_after is not None:
+                order = 'CASE WHEN c.at >= ? THEN 0 ELSE 1 END, ' + order
+                params.append(recent_after)
             row = db.execute("""SELECT c.*,q.attempts FROM copies q JOIN clips c USING(path)
               WHERE q.source=? AND q.target=? AND q.state IN ('pending','error') AND q.retry<=?"""+gate+
-              " ORDER BY c.at LIMIT 1",params).fetchone()
+              " ORDER BY "+order+" LIMIT 1",params).fetchone()
             if row:
                 db.execute("UPDATE copies SET state='uploading' WHERE path=? AND source=? AND target=?",
                            (row['path'], source, target))

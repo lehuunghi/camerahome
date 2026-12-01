@@ -1,5 +1,5 @@
 """Recorder supervisor recovery, without disconnecting a production camera."""
-import asyncio,sys,unittest
+import asyncio,sys,tempfile,unittest
 from unittest.mock import patch,MagicMock,AsyncMock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'engine'))
@@ -8,12 +8,15 @@ class BackupRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_recovery_probes_real_target_before_waking(self):
         remote={'target':'drive:folder'}
         index=MagicMock(); index.retry_disconnected.return_value=True
+        cooldown={('drive','drive:folder'):120}
         async def finish(_):raise asyncio.CancelledError()
-        with patch.object(service,'INDEX',index),patch.object(service,'destination_targets',return_value=({}, {'drive':remote})),patch.object(service,'paused',return_value=False),patch.object(service,'cloud',new_callable=AsyncMock) as cloud,patch.object(service.asyncio,'sleep',side_effect=finish):
+        with patch.object(service,'INDEX',index),patch.object(service,'BACKUP_RETRY_AT',cooldown),patch.object(service,'destination_targets',return_value=({}, {'drive':remote})),patch.object(service,'paused',return_value=False),patch.object(service,'cloud',new_callable=AsyncMock) as cloud,patch.object(service.asyncio,'sleep',side_effect=finish) as sleep:
             with self.assertRaises(asyncio.CancelledError):await service.recover_backup('drive')
-            cloud.assert_awaited_once_with(remote,['lsjson','drive:folder','--stat'],'drive',timeout=8)
+            cloud.assert_awaited_once_with(remote,['lsjson','drive:folder','--stat'],'drive',timeout=5)
             self.assertEqual(index.retry_disconnected.call_count,2)
             self.assertEqual(index.retry_disconnected.call_args.args,('drive','drive:folder'))
+            self.assertEqual(cooldown,{})
+            sleep.assert_awaited_once_with(3)
 
     async def test_failed_probe_keeps_backoff_and_originals(self):
         index=MagicMock();index.retry_disconnected.return_value=True
@@ -27,6 +30,30 @@ class BackupRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(service.network_cloud_failure(b'connection reset by peer'))
         self.assertFalse(service.network_cloud_failure(b'Error 429: rateLimitExceeded'))
         self.assertFalse(service.network_cloud_failure(b'invalid_grant'))
+
+    async def test_connection_failure_temporarily_stops_claiming_more_files(self):
+        index = MagicMock()
+        index.next_copy.return_value = {'path': 'clip.mp4', 'attempts': 0}
+        remote = {'target': 'drive:folder', 'retention_seconds': 0}
+        cooldown = {}
+        delays = []
+
+        async def finish(delay):
+            delays.append(delay)
+            if len(delays) == 2:
+                raise asyncio.CancelledError()
+
+        with patch.object(service, 'INDEX', index), patch.object(service, 'DATA', MagicMock()), \
+             patch.object(service, 'BACKUP_RETRY_AT', cooldown), patch.object(service, 'paused', return_value=False), \
+             patch.object(service, 'destination_targets', return_value=({}, {'drive': remote})), \
+             patch.object(service, 'transfer', new_callable=AsyncMock, side_effect=service.NetworkCloudError('network')), \
+             patch.object(service.asyncio, 'sleep', side_effect=finish):
+            with self.assertRaises(asyncio.CancelledError):
+                await service.uploader('drive')
+
+        index.next_copy.assert_called_once()
+        index.fail.assert_called_once_with('clip.mp4', 'drive', 'drive:folder', 0, 'network')
+        self.assertIn(('drive', 'drive:folder'), cooldown)
 
 class CameraIsolationTests(unittest.IsolatedAsyncioTestCase):
     async def test_ip_change_restarts_only_affected_camera(self):
@@ -53,6 +80,46 @@ class CameraIsolationTests(unittest.IsolatedAsyncioTestCase):
             service.STATUS,service.TASKS,service.PTZ,service.ONVIF_REQUESTED=saved
 
 class SupervisorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_retry_delay_is_fast_and_bounded(self):
+        async def failing_worker(_):
+            raise ConnectionError()
+
+        delays = []
+        async def finish(delay):
+            delays.append(delay)
+            if len(delays) == 5:
+                raise asyncio.CancelledError()
+
+        with patch.object(service, 'STATUS', {'bep': {}}), patch.object(service.asyncio, 'sleep', side_effect=finish):
+            with self.assertRaises(asyncio.CancelledError):
+                await service.supervise('bep', failing_worker)
+        self.assertEqual(delays, [1, 2, 4, 8, 8])
+
+    def test_forward_timestamp_jump_uses_file_write_time(self):
+        self.assertEqual(service.segment_times(1000, ('1', '3'), 1004), (1001, 1003, False))
+        self.assertEqual(service.segment_times(1000, ('30000', '30002'), 1004), (1002, 1004, True))
+        self.assertEqual(service.segment_times(1000, ('1', '30002'), 1004), (989, 1004, True))
+        with self.assertRaises(ValueError):
+            service.segment_times(1000, ('1', 'nan'), 1004)
+
+    async def test_capture_stops_the_affected_session_on_forward_jump(self):
+        status = {}
+        process = MagicMock(returncode=None)
+
+        async def start_capture(_):
+            status['capture_restart'] = status['capture_session']
+            return process
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(service, 'SPOOL', Path(directory)), patch.object(service, 'STATUS', {'bep': status}), \
+             patch.object(service, 'can_record', return_value=True), \
+             patch.object(service.shutil, 'disk_usage', return_value=MagicMock(free=3*1024**3)), \
+             patch.object(service, 'spawn', side_effect=start_capture), \
+             patch.object(service, 'stop', new_callable=AsyncMock) as stop:
+            with self.assertRaisesRegex(RuntimeError, 'timestamp advanced'):
+                await service.capture('bep')
+        stop.assert_awaited_once_with(process)
+
     async def test_failed_worker_restarts_without_erasing_camera_evidence(self):
         previous=service.STATUS;service.STATUS={'bep':{'last_motion':123}}
         recovered=asyncio.Event();calls=[]
