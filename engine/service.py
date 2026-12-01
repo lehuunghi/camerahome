@@ -156,6 +156,21 @@ async def crying(camera):
         await stop(proc,drain=True)
 
 
+async def remux_clip(playlist, temporary, audio_options):
+    proc = await asyncio.create_subprocess_exec(
+        'ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
+        '-f', 'concat', '-safe', '0', '-i', str(playlist),
+        '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', *audio_options,
+        '-movflags', '+faststart', '-f', 'mp4', str(temporary),
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, stderr = await asyncio.wait_for(proc.communicate(), 60)
+    finally:
+        await stop(proc, drain=True)
+    return proc.returncode, stderr
+
+
 async def export_segments(camera, rows):
     if not rows or paused():
         return
@@ -166,14 +181,12 @@ async def export_segments(camera, rows):
         temporary = output.with_suffix('.working')
         playlist.write_text(''.join(f"file '{r['path']}'\n" for r in rows))
         try:
-            proc = await spawn(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
-                '-f', 'concat', '-safe', '0', '-i', str(playlist), '-map', '0:v:0', '-map', '0:a:0?',
-                '-c:v', 'copy', '-c:a', 'copy', '-movflags', '+faststart',
-                '-f', 'mp4', str(temporary)])
-            try:
-                code = await asyncio.wait_for(proc.wait(), 60)
-            finally:
-                await stop(proc)
+            code, stderr = await remux_clip(playlist, temporary, ['-c:a', 'copy'])
+            if code and b'sample rate not set' in stderr.lower():
+                temporary.unlink(missing_ok=True)
+                code, _ = await remux_clip(playlist, temporary, ['-c:a', 'aac', '-ar', '48000'])
+                if code == 0:
+                    print(f'collector: recovered audio for {camera}', flush=True)
             if code or not temporary.exists() or temporary.stat().st_size == 0:
                 raise RuntimeError('clip export failed')
             # Do not overwrite an existing archive at a clock collision.
@@ -188,6 +201,13 @@ async def export_segments(camera, rows):
         finally:
             playlist.unlink(missing_ok=True)
             temporary.unlink(missing_ok=True)
+
+
+async def export_pending(camera, rows):
+    try:
+        await export_segments(camera, rows)
+    except (OSError, RuntimeError, asyncio.TimeoutError) as error:
+        print(f'collector: clip pending for {camera} ({type(error).__name__})', flush=True)
 
 
 async def capture(camera):
@@ -271,10 +291,10 @@ async def collect():
                 batch=[]
                 for row in selected:
                     if batch and (Path(row['path']).parent!=Path(batch[-1]['path']).parent or row['start']-batch[-1]['end']>2 or row['end']-batch[0]['start']>178):
-                        await export_segments(camera,batch);batch=[]
+                        await export_pending(camera,batch);batch=[]
                     batch.append(row)
                 if batch and now-batch[-1]['end']>15:
-                    await export_segments(camera,batch)
+                    await export_pending(camera,batch)
             with INDEX.connect() as db:
                 for row in db.execute("SELECT path FROM segments WHERE state='done'").fetchall():
                     Path(row['path']).unlink(missing_ok=True)
@@ -286,8 +306,8 @@ async def collect():
                     (f.parent/'segments.csv').unlink(missing_ok=True);f.unlink();f.parent.rmdir()
         except asyncio.CancelledError:
             raise
-        except Exception:
-            print('collector: retrying pending segments',flush=True)
+        except Exception as error:
+            print(f'collector: retrying pending segments ({type(error).__name__})',flush=True)
         await asyncio.sleep(2)
 
 
