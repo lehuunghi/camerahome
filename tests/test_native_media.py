@@ -85,10 +85,10 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
             )
 
         async def recover_audio(playlist, temporary, options):
-            if options == ['-c:a', 'copy']:
+            if options == ['-map', '0:a:0?', '-c:a', 'copy']:
                 temporary.write_bytes(b'incomplete output')
                 return 1, b'[mp4] sample rate not set'
-            self.assertEqual(options, ['-c:a', 'aac', '-ar', '48000'])
+            self.assertEqual(options, ['-map', '0:a:0?', '-c:a', 'aac', '-ar', '48000'])
             self.assertFalse(temporary.exists())
             temporary.write_bytes(b'recovered clip')
             return 0, b''
@@ -100,6 +100,29 @@ class NativeMediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(next(service.ROOT.rglob('*.mp4')).read_bytes(), b'recovered clip')
         with service.INDEX.connect() as db:
             self.assertEqual(db.execute('SELECT state FROM segments').fetchone()[0], 'done')
+
+    async def test_export_recovers_video_when_aac_has_invalid_time_base(self):
+        service = self.service
+        source = service.SPOOL / 'sample.ts'
+        source.touch()
+        rows = [{'path': str(source), 'start': 1795860000., 'end': 1795860001.}]
+
+        async def recover_video(playlist, temporary, options):
+            self.assertFalse(temporary.exists())
+            if options[-1] == 'copy':
+                return 1, b'[mp4] sample rate not set'
+            if options[-1] == '48000':
+                temporary.write_bytes(b'incomplete output')
+                return 1, b'[abuffer] Error setting option time_base to value 1/0.'
+            self.assertEqual(options, ['-an'])
+            temporary.write_bytes(b'recovered video')
+            return 0, b''
+
+        with patch.object(service, 'remux_clip', new=AsyncMock(side_effect=recover_video)) as remux:
+            await service.export_segments('test', rows)
+
+        self.assertEqual(remux.await_count, 3)
+        self.assertEqual(next(service.ROOT.rglob('*.mp4')).read_bytes(), b'recovered video')
 
     async def test_drive_streams_from_r2_without_local_spool(self):
         import hashlib

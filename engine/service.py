@@ -160,7 +160,7 @@ async def remux_clip(playlist, temporary, audio_options):
     proc = await asyncio.create_subprocess_exec(
         'ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
         '-f', 'concat', '-safe', '0', '-i', str(playlist),
-        '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', *audio_options,
+        '-map', '0:v:0', '-c:v', 'copy', *audio_options,
         '-movflags', '+faststart', '-f', 'mp4', str(temporary),
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
     )
@@ -181,12 +181,18 @@ async def export_segments(camera, rows):
         temporary = output.with_suffix('.working')
         playlist.write_text(''.join(f"file '{r['path']}'\n" for r in rows))
         try:
-            code, stderr = await remux_clip(playlist, temporary, ['-c:a', 'copy'])
+            audio_map = ['-map', '0:a:0?']
+            code, stderr = await remux_clip(playlist, temporary, [*audio_map, '-c:a', 'copy'])
             if code and b'sample rate not set' in stderr.lower():
                 temporary.unlink(missing_ok=True)
-                code, _ = await remux_clip(playlist, temporary, ['-c:a', 'aac', '-ar', '48000'])
+                code, stderr = await remux_clip(playlist, temporary, [*audio_map, '-c:a', 'aac', '-ar', '48000'])
                 if code == 0:
                     print(f'collector: recovered audio for {camera}', flush=True)
+                elif b'error setting option time_base to value 1/0' in stderr.lower():
+                    temporary.unlink(missing_ok=True)
+                    code, _ = await remux_clip(playlist, temporary, ['-an'])
+                    if code == 0:
+                        print(f'collector: recovered video without unreadable audio for {camera}', flush=True)
             if code or not temporary.exists() or temporary.stat().st_size == 0:
                 raise RuntimeError('clip export failed')
             # Do not overwrite an existing archive at a clock collision.
