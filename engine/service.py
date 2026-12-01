@@ -266,7 +266,8 @@ async def capture(camera):
             if time.monotonic() - last_progress >= CAPTURE_STALL_TIMEOUT:
                 raise RuntimeError('recording stream stalled')
             await asyncio.sleep(1)
-        raise RuntimeError('recording process exited')
+        if proc.returncode:
+            raise RuntimeError('recording process exited with an error')
     finally:
         await stop(proc)
 
