@@ -4,6 +4,41 @@ from unittest.mock import patch,MagicMock,AsyncMock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'engine'))
 import service
+
+
+class ClipBatchTests(unittest.TestCase):
+    @staticmethod
+    def segment(start, end, session='session'):
+        return {'path': f'/spool/bep/{session}/{start}.ts', 'start': start, 'end': end}
+
+    def test_short_event_waits_twenty_seconds_before_closing(self):
+        selected = [self.segment(100, 105)]
+        self.assertEqual(list(service.ready_clip_batches(selected, [], 124.9)), [])
+        self.assertEqual(list(service.ready_clip_batches(selected, [], 125)), [selected])
+
+    def test_contiguous_buffer_holds_the_clip_until_its_event_decision(self):
+        selected = [self.segment(100, 105)]
+        following = self.segment(105, 118)
+        self.assertEqual(list(service.ready_clip_batches(selected, [following], 125)), [])
+        joined = [*selected, following]
+        self.assertEqual(list(service.ready_clip_batches(joined, [], 138)), [joined])
+        self.assertEqual(list(service.ready_clip_batches(selected, [], 129)), [selected])
+
+    def test_a_gap_or_new_session_does_not_hold_the_clip(self):
+        selected = [self.segment(100, 105)]
+        for following in [self.segment(108, 118), self.segment(105, 118, 'new-session')]:
+            with self.subTest(following=following):
+                self.assertEqual(list(service.ready_clip_batches(selected, [following], 125)), [selected])
+
+    def test_clip_cuts_at_segment_boundary_before_exceeding_limit(self):
+        selected = [self.segment(i, i+5) for i in range(100, 275, 5)]
+        following = self.segment(275, 280)
+        self.assertEqual(list(service.ready_clip_batches(selected, [following], 285)), [selected])
+        self.assertEqual(list(service.ready_clip_batches([*selected, following], [], 300)), [selected, [following]])
+        exact = self.segment(275, 278)
+        self.assertEqual(list(service.ready_clip_batches([*selected, exact], [], 288)), [[*selected, exact]])
+
+
 class BackupRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_recovery_probes_real_target_before_waking(self):
         remote={'target':'drive:folder'}
