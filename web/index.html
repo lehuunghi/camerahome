@@ -201,7 +201,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <div class="title"><h2 id="live-title">Xem trực tiếp</h2><button id="stop-live" type="button">Đóng luồng</button></div>
 <div class="video-frame" id="live-frame"><button class="fullscreen-close icon-button" type="button" aria-label="Thoát toàn màn hình">×</button><div class="fullscreen-surface"><video id="live-video" muted autoplay playsinline></video></div></div>
 <div class="monitor-tools">
-<div class="tool-group"><button id="live-reconnect" type="button">Kết nối lại</button><button id="live-sound" type="button">Bật tiếng</button><button id="live-fullscreen" type="button">Toàn màn hình</button><select id="live-quality" aria-label="Chất lượng trực tiếp"><option value="low">Tiết kiệm</option><option value="hd">HD 1080p</option></select></div>
+<div class="tool-group"><button id="live-reconnect" type="button">Kết nối lại</button><button id="live-sound" type="button">Bật tiếng</button><button id="live-fullscreen" type="button">Toàn màn hình</button><button id="live-quality" type="button" value="low" aria-pressed="false" aria-label="Chế độ tiết kiệm. Chuyển sang HD 1080p">HD</button></div>
 <div class="tool-group"><button id="live-zoom-out" type="button">Thu nhỏ</button><button id="live-zoom-in" type="button">Phóng to</button><button id="live-zoom-reset" type="button">Đặt lại zoom</button></div>
 <div class="tool-group" id="ptz-controls" hidden><button type="button" id="ptz-left">Xoay trái</button><button type="button" id="ptz-up">Xoay lên</button><button type="button" id="ptz-down">Xoay xuống</button><button type="button" id="ptz-right">Xoay phải</button></div>
 </div>
@@ -331,6 +331,8 @@ const iconPaths={
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
  settings:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
 };
+iconPaths.hd='<text x="2" y="16" fill="currentColor" stroke="none" font-family="inherit" font-size="12" font-weight="600">HD</text>';
+iconPaths['hd-off']=iconPaths.hd+'<path d="M3 3 21 21"/>';
 iconPaths.motion='<path d="M2 12h5l3-8 4 16 3-8h5"/>';
 iconPaths.film='<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 16h4M16 8h4M16 16h4"/>';
 iconPaths.cloudcheck='<path d="M7 18H6a4 4 0 0 1-1-7.9 7 7 0 0 1 13.6-1.3A4.5 4.5 0 0 1 19 18h-1M9 16l3 3 5-6"/>';
@@ -1080,7 +1082,13 @@ window.addEventListener('online',()=>{if(currentView==='live' && liveCamera && !
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && currentView==='live' && liveCamera && !el('live').hidden) startLive(liveCamera,true);});
 el('live-reconnect').onclick=()=>{if(liveCamera) startLive(liveCamera,true);};
 el('stop-live').onclick = () => stopStream();
-el('live-quality').onchange=()=>{if(liveCamera) startLive(liveCamera,true);};
+function renderLiveQuality(){
+ const button=el('live-quality'),hd=button.value==='hd';
+ setIcon(button,hd?'hd':'hd-off',hd?'Chất lượng HD 1080p. Chuyển sang tiết kiệm':'Chế độ tiết kiệm. Chuyển sang HD 1080p');
+ button.setAttribute('aria-pressed',String(hd));
+}
+el('live-quality').onclick=()=>{const button=el('live-quality');button.value=button.value==='hd'?'low':'hd';renderLiveQuality();if(liveCamera)startLive(liveCamera,true);};
+renderLiveQuality();
 async function refresh() {
   await Promise.all([cameras().then(list => {
     const first = currentView === 'live' && allowed('live') && autoLive && list?.find(item => item.fps > 0);
