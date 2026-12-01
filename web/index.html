@@ -192,6 +192,109 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 .card .camera-meta{grid-template-columns:minmax(0,1fr) auto auto}
 #live .monitor-tools{gap:9px}#live .tool-group{gap:5px}#live .tool-group+.tool-group{padding-left:2px}#live .monitor-tools .icon-button svg{width:26px;height:26px}
 @media(max-width:680px){#live .monitor-tools{flex-wrap:nowrap;gap:5px;overflow-x:auto}#live .tool-group{flex:0 0 auto;gap:3px}#live .tool-group+.tool-group{padding-left:0}#live .monitor-tools .icon-button{flex:0 0 28px;width:28px;min-width:28px;min-height:36px;padding:4px 2px}#live .monitor-tools .icon-button svg{width:24px;height:24px}}
+.camera-list {
+  min-width:0;
+  padding:14px;
+  border:1px solid #192b45;
+  border-radius:16px;
+  background:#080f20;
+  color:#f5f8ff;
+}
+.camera-list .camera-list-title {
+  margin:0 0 12px;
+  color:inherit;
+  font-size:clamp(16px,2.2vw,21px);
+  font-weight:700;
+  letter-spacing:-.025em;
+  line-height:1.3;
+}
+.camera-list #cameras { grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:10px; }
+.camera-list .card {
+  padding:10px;
+  gap:8px;
+  border:1px solid #233b59;
+  border-radius:12px;
+  background:#101e35;
+}
+.camera-list .card[data-openable="true"] { cursor:pointer; }
+.camera-list .card[data-openable="true"]:hover,
+.camera-list .card[data-active="true"],
+.camera-list .card:has(.camera-live-action:focus-visible) {
+  border-color:#65d7ed;
+  background:#142842;
+}
+.camera-list .card .camera-meta {
+  grid-template-columns:8px minmax(0,1fr) auto;
+  gap:8px;
+}
+.camera-list .card .camera-meta > strong {
+  grid-column:2;
+  grid-row:1;
+  color:#f5f8ff;
+  font-size:clamp(13px,2.4vw,16px);
+  font-weight:700;
+}
+.camera-list .card .pipeline-card-head { grid-column:1; grid-row:1; }
+.camera-list .card .pipeline-dot { width:7px; height:7px; }
+.camera-list .pipeline-head[data-signal="green"] .pipeline-dot { color:#67dfb3; }
+.camera-list .pipeline-head[data-signal="yellow"] .pipeline-dot { color:#ffc743; }
+.camera-list .pipeline-head[data-signal="red"] .pipeline-dot { color:#ff8b89; }
+.camera-list .card .camera-meta .actions {
+  grid-column:3;
+  grid-row:1;
+  gap:5px;
+}
+.camera-list .card .camera-meta .actions button {
+  display:grid;
+  place-items:center;
+  min-width:30px;
+  min-height:32px;
+  padding:4px;
+  border:1px solid #7892b2;
+  border-radius:6px;
+  color:#f5f8ff;
+  background:#0d1a2f;
+}
+.camera-list .card .camera-meta .actions button:hover {
+  color:#a5f0ff;
+  border-color:#65d7ed;
+  background:#1b3454;
+}
+.camera-list .card .actions button:focus-visible { outline-color:#9deaff; }
+.camera-list .card .pipeline-status { margin:0; color:#b8c8e3; }
+.camera-list .card .pipeline-compact {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:0;
+  padding:6px 0;
+  border:1px solid #3c829e;
+  border-radius:8px;
+  background:#09182d;
+}
+.camera-list .card .pipeline-item {
+  align-items:center;
+  gap:3px;
+  padding:0 2px;
+  text-align:center;
+  color:#edf5ff;
+}
+.camera-list .card .pipeline-item + .pipeline-item { border-left:1px solid #355479; }
+.camera-list .card .pipeline-item-title { flex-direction:column; gap:3px; }
+.camera-list .card .pipeline-item-title svg { width:20px; height:20px; color:#65e4f2; }
+.camera-list .card .pipeline-item[data-level="warning"] svg { color:#ffc36b; }
+.camera-list .card .pipeline-item[data-level="disabled"] svg,
+.camera-list .card .pipeline-item[data-level="paused"] svg,
+.camera-list .card .pipeline-item[data-level="starting"] svg { color:#9cb0cf; }
+.camera-list .card .pipeline-item strong { font-size:clamp(10px,2vw,12px); font-weight:650; }
+.camera-list .card .pipeline-item time { color:#b8c8e3; font-size:clamp(9px,1.9vw,11px); }
+@media(min-width:1051px) {
+  .live-layout { grid-template-columns:minmax(0,2.25fr) minmax(300px,1fr); }
+}
+@media(max-width:380px) {
+  .camera-list { padding:9px; }
+  .camera-list .card { padding:7px; }
+  .camera-list .card .camera-meta { gap:5px; }
+  .camera-list .card .camera-meta .actions { gap:3px; }
+}
 </style></head>
 <body>
 <header><div class="shell header-row"><div class="brand"><span aria-hidden="true" class="brand-icon"></span><span id="site-brand">CameraHome</span></div>
@@ -210,7 +313,7 @@ body{font-size:15px}.bar,.notice{font-size:13px;color:#626262}form label{font-si
 <p id="live-state" role="status"></p><p id="ptz-status" role="status"></p>
 </section>
 <div id="live-empty">Chọn camera để xem trực tiếp</div></div>
-<aside aria-label="Danh sách camera"><h2 class="camera-list-title">Camera của bạn</h2><div id="cameras" class="grid"></div></aside></div>
+<aside class="camera-list" aria-labelledby="camera-list-title"><h2 id="camera-list-title" class="camera-list-title">Camera của bạn</h2><div id="cameras" class="grid"></div></aside></div>
 </div>
 <div id="view-recordings" class="replay-layout" hidden><div class="view-heading"><h1>Xem lại</h1></div>
 <section class="panel" id="recordings"><h2 id="recordings-title">Xem lại</h2>
@@ -348,6 +451,7 @@ iconPaths['hd-off']=iconPaths.hd+'<path d="M3 3 21 21"/>';
 iconPaths.motion='<path d="M2 12h5l3-8 4 16 3-8h5"/>';
 iconPaths.film='<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 16h4M16 8h4M16 16h4"/>';
 iconPaths.cloudcheck='<path d="M7 18H6a4 4 0 0 1-1-7.9 7 7 0 0 1 13.6-1.3A4.5 4.5 0 0 1 19 18h-1M9 16l3 3 5-6"/>';
+iconPaths.cloudupload='<path d="M7 18H6a4 4 0 0 1-1-7.9 7 7 0 0 1 13.6-1.3A4.5 4.5 0 0 1 19 18h-1M12 21v-9m-3 3 3-3 3 3"/>';
 iconPaths.chevron='<path d="m6 9 6 6 6-6"/>';
 iconPaths['⚙']=iconPaths.settings;iconPaths['⏱']=iconPaths.clock;iconPaths.download='<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>';
 function makeIcon(glyph){
@@ -452,9 +556,21 @@ async function cameras() {
       const row = document.createElement('div'); row.className='camera-meta';
       const title = document.createElement('strong'); title.textContent = cameraName(item.id);
       const actions = document.createElement('div'); actions.className = 'actions';
-      for (const [permission,glyph,label,run] of [['live','▶','Trực tiếp',() => openCamera(item.id,false)],['recordings','⏱','Xem lại',() => openCamera(item.id,true)],['settings','⚙','Cài đặt',() => openSettings(item.id)]]) {
+      const showLive = () => openCamera(item.id, false);
+      if (allowed('live')) {
+        card.dataset.openable = 'true';
+        card.onclick = event => {
+          if (!event.target.closest('button')) showLive();
+        };
+      }
+      for (const [permission,glyph,label,run] of [['live','▶','Trực tiếp',showLive],['recordings','⏱','Xem lại',() => openCamera(item.id,true)],['settings','⚙','Cài đặt',() => openSettings(item.id)]]) {
         if (!allowed(permission)) continue;
-        const button = document.createElement('button'); setIcon(button,glyph,label+' · '+cameraName(item.id)); button.onclick = run; actions.append(button);
+        const button = document.createElement('button');
+        button.type = 'button';
+        setIcon(button,glyph,label+' · '+cameraName(item.id));
+        if (permission === 'live') button.classList.add('camera-live-action');
+        button.onclick = run;
+        actions.append(button);
       }
       const pipeline=document.createElement('div');pipeline.className='pipeline-status';pipeline.dataset.cameraHealth=item.id;title.title=cameraName(item.id);row.append(title,actions);card.append(row,pipeline);return card;
     }));
@@ -1217,7 +1333,8 @@ function fillPipeline(container,state){
  for(const [key,label] of Object.entries(pipelineLabels)){
   const step=state.steps[key],item=document.createElement('div'),info=document.createElement('span'),short=document.createElement('strong'),time=document.createElement('time');
   item.className='pipeline-item';item.dataset.level=step.level;short.textContent=compactPipelineLabel(key,step);time.textContent=step.at?new Date(step.at*1000).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false}):'—';if(step.at)time.dateTime=new Date(step.at*1000).toISOString();
-  item.title=label+': '+step.message+(step.at?' · '+pipelineTime(step.at):'');item.setAttribute('aria-label',item.title);info.className='pipeline-item-title';info.append(makeIcon(({image:'camera',detection:'motion',recording:'film',backup:'cloudcheck'})[key]),short);item.append(info,time);compact.append(item);
+  const glyph = key === 'backup' && step.level === 'working' ? 'cloudupload' : ({image:'camera',detection:'motion',recording:'film',backup:'cloudcheck'})[key];
+  item.title=label+': '+step.message+(step.at?' · '+pipelineTime(step.at):'');item.setAttribute('aria-label',item.title);info.className='pipeline-item-title';info.append(makeIcon(glyph),short);item.append(info,time);compact.append(item);
   const row=document.createElement('div'),title=document.createElement('strong'),detail=document.createElement('span');row.className='pipeline-step';row.dataset.level=step.level;title.textContent=label;detail.textContent=step.message;
   if(step.at){const at=document.createElement('time');at.dateTime=new Date(step.at*1000).toISOString();at.textContent=({image:'Khung hình: ',detection:'Sự kiện: ',recording:'Video: ',backup:'Xác nhận: '})[key]+pipelineTime(step.at);detail.append(at);}
   row.append(title,detail);full.append(row);
