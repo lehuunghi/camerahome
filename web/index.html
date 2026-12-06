@@ -979,6 +979,7 @@ let stopStream = () => {};
 const liveVideo = el('live-video'), liveSound = el('live-sound');
 const ptzControls=el('ptz-controls');
 let liveAudio=null;
+let liveHasAudio=null;
 async function prepareLiveAudio() {
   if (liveAudio) {await liveAudio.context.resume();return liveAudio;}
   const Audio = window.AudioContext || window.webkitAudioContext;
@@ -1107,6 +1108,10 @@ liveVideo.addEventListener('volumechange', () => {
   setIcon(liveSound,liveVideo.muted?'◖×':'◖))',liveVideo.muted?'Bật tiếng live':'Tắt tiếng live');
 });
 liveSound.onclick = async () => {
+  if (liveHasAudio !== true) {
+    el('ptz-status').textContent=liveHasAudio===false?'Camera chưa gửi âm thanh. Hình vẫn đang phát.':'Đang kiểm tra âm thanh camera.';
+    return;
+  }
   if (!liveVideo.muted) {liveVideo.muted=true;return;}
   liveSound.disabled=true;
   try {
@@ -1122,6 +1127,7 @@ liveSound.onclick = async () => {
 };
 function startLive(id, keepZoom=false, attempt=0) {
   stopStream();
+  liveHasAudio=null;
   if (!keepZoom) resetLiveZoom();
   ptzControls.hidden=true;
   el('ptz-status').textContent='';
@@ -1178,7 +1184,7 @@ function startLive(id, keepZoom=false, attempt=0) {
     try {
       buffer = source.addSourceBuffer(codec);
       buffer.addEventListener('updateend',push);
-      status.textContent = 'Đang phát trực tiếp';
+      status.textContent = liveHasAudio?'Đang phát trực tiếp':'Đang phát trực tiếp · chưa có tiếng';
       push();
     } catch {fail('Trình duyệt không hỗ trợ định dạng luồng camera.',true);}
   }
@@ -1188,7 +1194,12 @@ function startLive(id, keepZoom=false, attempt=0) {
     if (typeof event.data === 'string') {
       let message; try {message = JSON.parse(event.data);} catch {return;}
       if (message.type === 'error') {fail('Chưa mở được luồng. Kiểm tra RTSP và Camera Account.'); return;}
-      if (message.type === 'mse') {codec = message.value; initialize();}
+      if (message.type === 'mse') {
+        codec = message.value;
+        liveHasAudio = codec.includes('mp4a');
+        if (!liveHasAudio) video.muted = true;
+        initialize();
+      }
     } else if (queue.length < 80) {watch(); if (!healthySince) healthySince=Date.now(); if(Date.now()-healthySince>30000) attempt=0; queue.push(event.data); push();}
     else {fail('Luồng bị chậm. Mở lại để tiếp tục xem.');}
   };

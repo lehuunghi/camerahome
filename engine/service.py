@@ -46,6 +46,8 @@ CONFIG_LOCK = asyncio.Lock()
 STREAM_IO_TIMEOUT = 8
 FRAME_TIMEOUT = 12
 CAPTURE_STALL_TIMEOUT = 15
+RECORD_AUDIO_PROBE_TIMEOUT = 4
+RECORD_AUDIO_RECHECK = 120
 SEGMENT_DECISION_DELAY = 10
 CLIP_IDLE_DELAY = 20
 CLIP_MAX_LENGTH = 178
@@ -232,12 +234,37 @@ async def export_pending(camera, rows):
         COLLECTOR_AT = time.time()
 
 
+async def recording_audio_available(camera):
+    proc = await spawn(ffmpeg(camera)+['-map','0:a:0','-vn','-frames:a','1',
+        '-c:a','pcm_s16le','-f','s16le','pipe:1'], pipe=True)
+    try:
+        audio = await asyncio.wait_for(proc.stdout.read(2), RECORD_AUDIO_PROBE_TIMEOUT)
+        return bool(audio)
+    except asyncio.TimeoutError:
+        return False
+    finally:
+        await stop(proc, drain=True)
+
+
+def set_recording_audio(camera, available):
+    status = STATUS[camera]
+    if status.get('recording_audio') != available:
+        state = 'audio recovered' if available else 'audio unavailable; recording video only'
+        print(f'capture: {camera}: {state}', flush=True)
+    status['recording_audio'] = available
+    status['audio_recheck_at'] = time.monotonic() + RECORD_AUDIO_RECHECK
+
+
 async def capture(camera):
     status = STATUS[camera]
     enabled = can_record()
     if not enabled or shutil.disk_usage(SPOOL).free < 2*1024**3:
         status['record_status'] = 'paused' if not enabled else 'disk_full'
         return
+    if 'recording_audio' not in status:
+        set_recording_audio(camera, await recording_audio_available(camera))
+    with_audio = status['recording_audio']
+    audio_args = ['-map','0:a:0?','-c:a','aac','-b:a','48k','-ac','1'] if with_audio else ['-an']
     directory = SPOOL/camera/uuid.uuid4().hex
     directory.mkdir(parents=True)
     began = time.time()
@@ -246,9 +273,10 @@ async def capture(camera):
     status.pop('capture_restart', None)
     last_write = 0
     last_progress = time.monotonic()
-    proc = await spawn(ffmpeg(camera)+['-map','0:v:0','-map','0:a:0?','-c:v','copy','-c:a','aac','-b:a','48k','-ac','1','-threads','1',
+    proc = await spawn(ffmpeg(camera)+['-map','0:v:0','-c:v','copy',*audio_args,'-threads','1',
         '-f','segment','-segment_time','5','-segment_format','mpegts','-reset_timestamps','1',
         '-segment_list',str(directory/'segments.csv'),str(directory/'%09d.ts')])
+    audio_probe = None
     try:
         while proc.returncode is None:
             enabled = can_record()
@@ -258,6 +286,15 @@ async def capture(camera):
             status['record_status'] = 'buffering'
             if status.get('capture_restart') == directory.name:
                 raise RuntimeError('recording timestamp advanced beyond wall clock')
+            if not with_audio:
+                if audio_probe is not None and audio_probe.done():
+                    recovered = audio_probe.result()
+                    audio_probe = None
+                    set_recording_audio(camera, recovered)
+                    if recovered:
+                        return  # Start a new segment session with audio.
+                elif audio_probe is None and time.monotonic() >= status['audio_recheck_at']:
+                    audio_probe = asyncio.create_task(recording_audio_available(camera))
             latest = last_write
             for file in directory.glob('*.ts'):
                 try:latest=max(latest,file.stat().st_mtime_ns)
@@ -267,11 +304,18 @@ async def capture(camera):
                 last_progress = time.monotonic()
                 status.pop('capture_error', None)
             if time.monotonic() - last_progress >= CAPTURE_STALL_TIMEOUT:
+                if with_audio:
+                    set_recording_audio(camera, False)
                 raise RuntimeError('recording stream stalled')
             await asyncio.sleep(1)
         if proc.returncode:
+            if with_audio:
+                set_recording_audio(camera, False)
             raise RuntimeError('recording process exited with an error')
     finally:
+        if audio_probe is not None:
+            audio_probe.cancel()
+            await asyncio.gather(audio_probe, return_exceptions=True)
         await stop(proc)
 
 

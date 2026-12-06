@@ -138,7 +138,7 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
             service.segment_times(1000, ('1', 'nan'), 1004)
 
     async def test_capture_stops_the_affected_session_on_forward_jump(self):
-        status = {}
+        status = {'recording_audio': True}
         process = MagicMock(returncode=None)
 
         async def start_capture(_):
@@ -154,6 +154,22 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(RuntimeError, 'timestamp advanced'):
                 await service.capture('bep')
         stop.assert_awaited_once_with(process)
+
+    async def test_capture_records_video_when_audio_probe_finds_no_samples(self):
+        status = {}
+        process = MagicMock(returncode=0)
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(service, 'SPOOL', Path(directory)), patch.object(service, 'STATUS', {'khach': status}), \
+             patch.object(service, 'can_record', return_value=True), \
+             patch.object(service.shutil, 'disk_usage', return_value=MagicMock(free=3*1024**3)), \
+             patch.object(service, 'recording_audio_available', new_callable=AsyncMock, return_value=False), \
+             patch.object(service, 'spawn', new_callable=AsyncMock, return_value=process) as spawn, \
+             patch.object(service, 'stop', new_callable=AsyncMock):
+            await service.capture('khach')
+        args = spawn.await_args.args[0]
+        self.assertIn('-an', args)
+        self.assertNotIn('0:a:0?', args)
+        self.assertFalse(status['recording_audio'])
 
     async def test_failed_worker_restarts_without_erasing_camera_evidence(self):
         previous=service.STATUS;service.STATUS={'bep':{'last_motion':123}}

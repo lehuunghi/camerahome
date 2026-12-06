@@ -10,7 +10,8 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{env, net::Ipv4Addr, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
-use tokio::{fs, process::Command, time};
+use tokio::{fs, net::TcpStream, process::Command, time};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use tokio_tungstenite::tungstenite::Message as Upstream;
 
 type Problem = (StatusCode, &'static str);
@@ -283,13 +284,79 @@ async fn live(State(app): State<App>, Extension(user): Extension<crate::accounts
     Ok(ws.on_upgrade(move |socket| live_session(socket, url, user, id)))
 }
 
+type LiveUpstream = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+async fn start_live_upstream(url: &str, audio: bool) -> Option<(LiveUpstream, String, Message)> {
+    let (mut upstream, _) = tokio_tungstenite::connect_async(url).await.ok()?;
+    let video = "avc1.640029,avc1.64002A,avc1.42E01E";
+    let codecs = if audio { format!("{video},mp4a.40.2") } else { video.into() };
+    let request = json!({"type":"mse","value":codecs}).to_string();
+    upstream.send(Upstream::Text(request.into())).await.ok()?;
+    let mut codec = None;
+    while let Some(Ok(message)) = upstream.next().await {
+        match message {
+            Upstream::Text(text) => {
+                let Ok(payload) = serde_json::from_str::<Value>(&text) else { continue; };
+                match payload["type"].as_str() {
+                    Some("mse") => codec = payload["value"].as_str()
+                        .filter(|v| v.starts_with("video/mp4") && v.len() < 256).map(str::to_owned),
+                    Some("error") => return None,
+                    _ => {}
+                }
+            }
+            Upstream::Binary(bytes) if codec.is_some() && !bytes.is_empty() => {
+                return Some((upstream, codec?, Message::Binary(bytes)));
+            }
+            Upstream::Close(_) => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+async fn open_live_upstream(url: &str, audio_timeout: Duration) -> Option<(LiveUpstream, String, Message)> {
+    if let Ok(Some(stream)) = time::timeout(audio_timeout, start_live_upstream(url, true)).await {
+        return Some(stream);
+    }
+    time::timeout(Duration::from_secs(6), start_live_upstream(url, false)).await.ok().flatten()
+}
+
+#[cfg(test)]
+mod live_audio_tests {
+    use super::*;
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
+
+    #[tokio::test]
+    async fn retries_without_audio_when_first_stream_never_sends_media() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let mut first = accept_async(listener.accept().await.unwrap().0).await.unwrap();
+            assert!(first.next().await.unwrap().unwrap().into_text().unwrap().contains("mp4a"));
+            first.send(Upstream::Text(r#"{"type":"mse","value":"video/mp4; codecs=avc1,mp4a"}"#.into())).await.unwrap();
+            let mut second = accept_async(listener.accept().await.unwrap().0).await.unwrap();
+            assert!(!second.next().await.unwrap().unwrap().into_text().unwrap().contains("mp4a"));
+            second.send(Upstream::Text(r#"{"type":"mse","value":"video/mp4; codecs=avc1"}"#.into())).await.unwrap();
+            second.send(Upstream::Binary(vec![1, 2, 3].into())).await.unwrap();
+        });
+        let (_, codec, first) = open_live_upstream(&url, Duration::from_millis(250)).await.unwrap();
+        assert!(!codec.contains("mp4a"));
+        assert!(matches!(first, Message::Binary(bytes) if bytes.as_ref() == [1, 2, 3]));
+        server.await.unwrap();
+    }
+}
+
 async fn live_session(mut socket: WebSocket, url: String, user: crate::accounts::Principal, id: String) {
-    let Ok(Ok((mut upstream, _))) = time::timeout(Duration::from_secs(8), tokio_tungstenite::connect_async(url)).await else {
+    let Some((mut upstream, codec, first)) = open_live_upstream(&url, Duration::from_secs(3)).await else {
         let _ = socket.send(Message::Text(r#"{"type":"error","value":"Chưa kết nối được luồng trực tiếp."}"#.into())).await;
         return;
     };
-    let request = json!({"type":"mse","value":"avc1.640029,avc1.64002A,avc1.42E01E,mp4a.40.2"}).to_string();
-    if upstream.send(Upstream::Text(request.into())).await.is_err() { return; }
+    if !crate::accounts::still_allowed_live(&user, &id).await { return; }
+    let format = json!({"type":"mse","value":codec}).to_string();
+    if socket.send(Message::Text(format.into())).await.is_err() || socket.send(first).await.is_err() {
+        return;
+    }
     let mut check = time::interval(Duration::from_secs(15));
     loop {
         tokio::select! {
