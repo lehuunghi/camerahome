@@ -280,8 +280,20 @@ async fn live(State(app): State<App>, Extension(user): Extension<crate::accounts
         Some("hd") => format!("{id}__1080"),
         _ => return Err(problem(StatusCode::BAD_REQUEST, "Chất lượng không hợp lệ.")),
     };
-    let url = if let Ok(base)=env::var("GO2RTC_URL") {format!("{}/api/ws?src={stream}",base.replacen("http://","ws://",1).trim_end_matches('/'))} else {format!("ws://{}/live/mse/api/ws?src={stream}", &app.frigate[7..])};
-    Ok(ws.on_upgrade(move |socket| live_session(socket, url, user, id)))
+    let base = if let Ok(base) = env::var("GO2RTC_URL") {
+        format!("{}/api/ws", base.replacen("http://", "ws://", 1).trim_end_matches('/'))
+    } else {
+        format!("ws://{}/live/mse/api/ws", &app.frigate[7..])
+    };
+    let url = format!("{base}?src={stream}");
+    // The 1080p producer itself encodes both tracks. Ask for the original
+    // stream when falling back, so that producer cannot block on audio.
+    let video_url = if query.quality.as_deref() == Some("hd") {
+        format!("{base}?src={id}")
+    } else {
+        url.clone()
+    };
+    Ok(ws.on_upgrade(move |socket| live_session(socket, url, video_url, user, id)))
 }
 
 type LiveUpstream = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -314,11 +326,11 @@ async fn start_live_upstream(url: &str, audio: bool) -> Option<(LiveUpstream, St
     None
 }
 
-async fn open_live_upstream(url: &str, audio_timeout: Duration) -> Option<(LiveUpstream, String, Message)> {
+async fn open_live_upstream(url: &str, video_url: &str, audio_timeout: Duration) -> Option<(LiveUpstream, String, Message)> {
     if let Ok(Some(stream)) = time::timeout(audio_timeout, start_live_upstream(url, true)).await {
         return Some(stream);
     }
-    time::timeout(Duration::from_secs(6), start_live_upstream(url, false)).await.ok().flatten()
+    time::timeout(Duration::from_secs(6), start_live_upstream(video_url, false)).await.ok().flatten()
 }
 
 #[cfg(test)]
@@ -331,24 +343,26 @@ mod live_audio_tests {
     async fn retries_without_audio_when_first_stream_never_sends_media() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
+        let fallback = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let video_url = format!("ws://{}", fallback.local_addr().unwrap());
         let server = tokio::spawn(async move {
             let mut first = accept_async(listener.accept().await.unwrap().0).await.unwrap();
             assert!(first.next().await.unwrap().unwrap().into_text().unwrap().contains("mp4a"));
             first.send(Upstream::Text(r#"{"type":"mse","value":"video/mp4; codecs=avc1,mp4a"}"#.into())).await.unwrap();
-            let mut second = accept_async(listener.accept().await.unwrap().0).await.unwrap();
+            let mut second = accept_async(fallback.accept().await.unwrap().0).await.unwrap();
             assert!(!second.next().await.unwrap().unwrap().into_text().unwrap().contains("mp4a"));
             second.send(Upstream::Text(r#"{"type":"mse","value":"video/mp4; codecs=avc1"}"#.into())).await.unwrap();
             second.send(Upstream::Binary(vec![1, 2, 3].into())).await.unwrap();
         });
-        let (_, codec, first) = open_live_upstream(&url, Duration::from_millis(250)).await.unwrap();
+        let (_, codec, first) = open_live_upstream(&url, &video_url, Duration::from_millis(250)).await.unwrap();
         assert!(!codec.contains("mp4a"));
         assert!(matches!(first, Message::Binary(bytes) if bytes.as_ref() == [1, 2, 3]));
         server.await.unwrap();
     }
 }
 
-async fn live_session(mut socket: WebSocket, url: String, user: crate::accounts::Principal, id: String) {
-    let Some((mut upstream, codec, first)) = open_live_upstream(&url, Duration::from_secs(3)).await else {
+async fn live_session(mut socket: WebSocket, url: String, video_url: String, user: crate::accounts::Principal, id: String) {
+    let Some((mut upstream, codec, first)) = open_live_upstream(&url, &video_url, Duration::from_secs(3)).await else {
         let _ = socket.send(Message::Text(r#"{"type":"error","value":"Chưa kết nối được luồng trực tiếp."}"#.into())).await;
         return;
     };
